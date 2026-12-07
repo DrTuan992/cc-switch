@@ -30,7 +30,7 @@ jobs:
           workspaces: src-tauri
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm exec vitest run tests/components/HermesFallbackDialog.test.tsx
+      - run: pnpm exec vitest run tests/components/HermesFallbackDialog.test.tsx tests/hermesFallbackApi.test.ts tests/config/localeParity.test.ts
       - run: pnpm build:renderer
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --all
       - uses: actions/upload-artifact@v4

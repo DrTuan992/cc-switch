@@ -3448,6 +3448,27 @@
     }
   },
   "hermes": {
+    "fallback": {
+      "title": "Yedek sağlayıcı zinciri",
+      "description": "Birincil model başarısız olduğunda Hermes bu sağlayıcıları sırayla dener. Boş bir zincir yedek sağlayıcılara geçişi devre dışı bırakır. Yeni Hermes oturumları için geçerlidir.",
+      "provider": "Sağlayıcı",
+      "model": "Model",
+      "savedProvider": "Kayıtlı sağlayıcı",
+      "manual": "Sağlayıcıyı elle gir / kayıtlı sağlayıcı seç…",
+      "baseUrl": "Temel URL",
+      "keyEnv": "API anahtarı ortam değişkeni",
+      "storedKey": "Kayıtlı API anahtarı korunur (gizli). Yerine kullanılacak API anahtarı ortam değişkenini ayarlayın.",
+      "add": "Yedek sağlayıcı ekle",
+      "remove": "Kaldır",
+      "up": "Yukarı taşı",
+      "down": "Aşağı taşı",
+      "cancel": "İptal",
+      "save": "Kaydet",
+      "saving": "Kaydediliyor…",
+      "loading": "Yükleniyor…",
+      "loadError": "Yedek sağlayıcı yapılandırması yüklenemedi. Yeniden denemek için iletişim kutusunu kapatıp tekrar açın.",
+      "saveError": "Yedek sağlayıcı yapılandırması kaydedilemedi. Seçili yapılandırma hedefini kontrol edin ve yeniden denemek için iletişim kutusunu tekrar açın."
+    },
     "form": {
       "baseUrl": "API Uç Nokta",
       "providerKey": "Sağlayıcı Anahtarı",

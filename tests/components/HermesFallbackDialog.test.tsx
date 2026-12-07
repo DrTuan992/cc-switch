@@ -1,5 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Provider } from "@/types";
+import {
+  HERMES_PROVIDER_SOURCE_CUSTOM_LIST,
+  HERMES_PROVIDER_SOURCE_DICT,
+  HERMES_PROVIDER_SOURCE_FIELD,
+} from "@/config/hermesProviderMeta";
 import { hermesApi } from "@/lib/api/hermes";
 import HermesFallbackDialog from "@/components/hermes/HermesFallbackDialog";
 vi.mock("@/lib/api/hermes", () => ({
@@ -7,24 +13,26 @@ vi.mock("@/lib/api/hermes", () => ({
 }));
 const path = "G:/isolated/profiles/work/config.yaml";
 const onOpenChange = vi.fn();
-function show() {
+function show(
+  providers: Record<string, Provider> = {
+    backup: {
+      id: "backup",
+      name: "Saved backup",
+      settingsConfig: {
+        base_url: "https://backup.test/v1",
+        api_key: "secret-not-rendered",
+        key_env: "BACKUP_KEY",
+        api_mode: "chat_completions",
+        models: [{ id: "backup-model" }],
+      },
+    },
+  },
+) {
   return render(
     <HermesFallbackDialog
       open
       onOpenChange={onOpenChange}
-      providers={{
-        backup: {
-          id: "backup",
-          name: "Saved backup",
-          settingsConfig: {
-            base_url: "https://backup.test/v1",
-            api_key: "secret-not-rendered",
-            key_env: "BACKUP_KEY",
-            api_mode: "chat_completions",
-            models: [{ id: "backup-model" }],
-          },
-        },
-      }}
+      providers={providers}
     />,
   );
 }
@@ -118,6 +126,65 @@ describe("Hermes fallback chain", () => {
     });
   });
 
+  it.each([
+    { api_key: "old-inline-key" },
+    { key_env: "OLD_ENDPOINT_KEY" },
+    { api_key: "old-inline-key", key_env: "OLD_ENDPOINT_KEY" },
+  ])(
+    "clears endpoint credentials %j on every endpoint edit",
+    async (credentials) => {
+      vi.mocked(hermesApi.getFallbackConfig).mockResolvedValue({
+        configPath: path,
+        entries: [
+          {
+            provider: "custom",
+            model: "first",
+            base_url: "https://old.test/v1",
+            api_mode: "chat_completions",
+            future: { flag: true },
+            ...credentials,
+          },
+        ],
+      });
+      show();
+      await screen.findByText(path);
+      fireEvent.change(screen.getByLabelText("Base URL 1"), {
+        target: { value: "https://new.test/v1" },
+      });
+      expect(screen.getByLabelText("Key environment variable 1")).toHaveValue(
+        "",
+      );
+      expect(
+        screen.queryByText(/Stored API key preserved/),
+      ).not.toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Key environment variable 1"), {
+        target: { value: "EXPLICIT_NEW_KEY" },
+      });
+      // Removing an endpoint is also an edit and must revoke the new reference.
+      fireEvent.change(screen.getByLabelText("Base URL 1"), {
+        target: { value: "" },
+      });
+      expect(screen.getByLabelText("Key environment variable 1")).toHaveValue(
+        "",
+      );
+      fireEvent.change(screen.getByLabelText("Base URL 1"), {
+        target: { value: "https://final.test/v1" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(hermesApi.setFallbackConfig).toHaveBeenCalledWith(path, [
+          {
+            provider: "custom",
+            model: "first",
+            base_url: "https://final.test/v1",
+            api_mode: "chat_completions",
+            future: { flag: true },
+          },
+        ]),
+      );
+    },
+  );
+
   it("blocks saving a custom route without an explicit endpoint", async () => {
     show();
     await screen.findByText(path);
@@ -158,6 +225,108 @@ describe("Hermes fallback chain", () => {
       api_mode: "chat_completions",
     });
   });
+
+  it.each([
+    {
+      label: "native OAuth without an endpoint",
+      settings: {
+        name: "Codex subscription",
+        provider_key: "openai-codex",
+        [HERMES_PROVIDER_SOURCE_FIELD]: HERMES_PROVIDER_SOURCE_DICT,
+        model: "gpt-5.4",
+      },
+      expected: { provider: "openai-codex", model: "gpt-5.4" },
+    },
+    {
+      label: "native builtin with its default endpoint",
+      settings: {
+        name: "OpenRouter account",
+        provider_key: "openrouter",
+        [HERMES_PROVIDER_SOURCE_FIELD]: HERMES_PROVIDER_SOURCE_DICT,
+        base_url: "https://openrouter.ai/api/v1",
+        key_env: "OPENROUTER_API_KEY",
+        models: [{ id: "native-model" }],
+      },
+      expected: {
+        provider: "openrouter",
+        model: "native-model",
+        base_url: "https://openrouter.ai/api/v1",
+        key_env: "OPENROUTER_API_KEY",
+      },
+    },
+    {
+      label: "explicit custom list route with a builtin name",
+      settings: {
+        name: "openrouter",
+        [HERMES_PROVIDER_SOURCE_FIELD]: HERMES_PROVIDER_SOURCE_CUSTOM_LIST,
+        base_url: "https://proxy.test/v1",
+        api_key: "own-custom-key",
+        api_mode: "chat_completions",
+        models: [{ id: "proxy-model" }],
+      },
+      expected: {
+        provider: "custom",
+        model: "proxy-model",
+        base_url: "https://proxy.test/v1",
+        api_key: "own-custom-key",
+        api_mode: "chat_completions",
+      },
+    },
+    {
+      label: "explicit custom dict key with a builtin display name",
+      settings: {
+        name: "openai-codex",
+        provider_key: "custom:subscription-proxy",
+        [HERMES_PROVIDER_SOURCE_FIELD]: HERMES_PROVIDER_SOURCE_DICT,
+        base_url: "https://subscription-proxy.test/v1",
+        key_env: "PROXY_KEY",
+        api_mode: "codex_responses",
+        model: "proxy-codex",
+      },
+      expected: {
+        provider: "custom",
+        model: "proxy-codex",
+        base_url: "https://subscription-proxy.test/v1",
+        key_env: "PROXY_KEY",
+        api_mode: "codex_responses",
+      },
+    },
+  ])(
+    "selects $label without inheriting the previous route or credentials",
+    async ({ settings, expected }) => {
+      vi.mocked(hermesApi.getFallbackConfig).mockResolvedValue({
+        configPath: path,
+        entries: [
+          {
+            provider: "custom",
+            model: "old-model",
+            base_url: "https://old.test/v1",
+            api_key: "old-inline-key",
+            key_env: "OLD_KEY",
+            api_mode: "anthropic_messages",
+            future: { flag: true },
+          },
+        ],
+      });
+      show({
+        card: { id: "card", name: "Saved account", settingsConfig: settings },
+      });
+      await screen.findByText(path);
+      fireEvent.change(screen.getByLabelText("Saved provider 1"), {
+        target: { value: "card" },
+      });
+      expect(screen.getByLabelText("Provider 1")).toHaveValue(
+        expected.provider,
+      );
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(hermesApi.setFallbackConfig).toHaveBeenCalledWith(path, [
+          { ...expected, future: { flag: true } },
+        ]),
+      );
+    },
+  );
 
   it("removes every entry and saves an empty list to disable fallback", async () => {
     show();

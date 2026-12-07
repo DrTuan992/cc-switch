@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Provider } from "@/types";
+import { isHermesBuiltinProviderId } from "@/config/hermesBuiltinProviderIds";
+import { isHermesReadOnlyProvider } from "@/config/hermesProviderMeta";
 import { hermesApi, type HermesFallbackEntry } from "@/lib/api/hermes";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/input";
@@ -76,9 +78,16 @@ export default function HermesFallbackDialog({
         const next = { ...entry };
         for (const key of ["base_url", "api_key", "key_env", "api_mode"])
           delete next[key];
-        // CC Switch cards are custom endpoints, NOT native provider identifiers.
-        // Route explicitly; never inherit another provider's global API key.
-        next.provider = "custom";
+        // Dict cards carry their routing identity in provider_key, not their
+        // display name. Custom-list cards remain explicit custom endpoints,
+        // even when their name happens to match a built-in provider.
+        const providerKey = saved.provider_key ?? saved.name ?? id;
+        next.provider =
+          isHermesReadOnlyProvider(saved) &&
+          typeof providerKey === "string" &&
+          isHermesBuiltinProviderId(providerKey)
+            ? providerKey.trim().toLowerCase().replace(/ /g, "-")
+            : "custom";
         next.model = saved.models?.[0]?.id || saved.model || "";
         if (saved.base_url) next.base_url = saved.base_url;
         if (saved.key_env) next.key_env = saved.key_env;
@@ -228,8 +237,10 @@ export default function HermesFallbackDialog({
                             const next = { ...item };
                             if (value) next[field] = value;
                             else delete next[field];
-                            if (field === "key_env" && value)
+                            if (field === "base_url") {
                               delete next.api_key;
+                              delete next.key_env;
+                            } else if (value) delete next.api_key;
                             return next;
                           }),
                         );

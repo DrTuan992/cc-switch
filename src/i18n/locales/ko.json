@@ -3519,6 +3519,27 @@
     }
   },
   "hermes": {
+    "fallback": {
+      "title": "폴백 체인",
+      "description": "기본 모델이 실패하면 Hermes가 이 공급자들을 순서대로 시도합니다. 체인이 비어 있으면 폴백이 비활성화됩니다. 새 Hermes 세션에 적용됩니다.",
+      "provider": "공급자",
+      "model": "모델",
+      "savedProvider": "저장된 공급자",
+      "manual": "공급자 직접 입력 / 저장된 공급자 선택…",
+      "baseUrl": "기본 URL",
+      "keyEnv": "API 키 환경 변수",
+      "storedKey": "저장된 API 키는 유지됩니다(숨김). 대체하려면 API 키 환경 변수를 설정하세요.",
+      "add": "폴백 추가",
+      "remove": "제거",
+      "up": "위로 이동",
+      "down": "아래로 이동",
+      "cancel": "취소",
+      "save": "저장",
+      "saving": "저장 중…",
+      "loading": "불러오는 중…",
+      "loadError": "폴백 설정을 불러오지 못했습니다. 대화 상자를 닫았다가 다시 열어 재시도하세요.",
+      "saveError": "폴백 설정을 저장하지 못했습니다. 선택한 설정 저장 대상을 확인하고 대화 상자를 다시 열어 재시도하세요."
+    },
     "form": {
       "baseUrl": "API 엔드포인트",
       "providerKey": "공급자 키",

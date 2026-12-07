@@ -3519,6 +3519,27 @@
     }
   },
   "hermes": {
+    "fallback": {
+      "title": "Fallback-Kette",
+      "description": "Wenn das primäre Modell fehlschlägt, versucht Hermes diese Anbieter der Reihe nach. Eine leere Kette deaktiviert den Fallback. Gilt für neue Hermes-Sitzungen.",
+      "provider": "Anbieter",
+      "model": "Modell",
+      "savedProvider": "Gespeicherter Anbieter",
+      "manual": "Anbieter manuell eingeben / gespeicherten auswählen…",
+      "baseUrl": "Basis-URL",
+      "keyEnv": "Umgebungsvariable für den API-Schlüssel",
+      "storedKey": "Der gespeicherte API-Schlüssel bleibt erhalten (ausgeblendet). Legen Sie eine Umgebungsvariable für den API-Schlüssel fest, um ihn zu ersetzen.",
+      "add": "Fallback hinzufügen",
+      "remove": "Entfernen",
+      "up": "Nach oben verschieben",
+      "down": "Nach unten verschieben",
+      "cancel": "Abbrechen",
+      "save": "Speichern",
+      "saving": "Wird gespeichert…",
+      "loading": "Wird geladen…",
+      "loadError": "Die Fallback-Konfiguration konnte nicht geladen werden. Schließen Sie den Dialog und öffnen Sie ihn erneut, um es noch einmal zu versuchen.",
+      "saveError": "Die Fallback-Konfiguration konnte nicht gespeichert werden. Prüfen Sie das ausgewählte Konfigurationsziel und öffnen Sie den Dialog erneut, um es noch einmal zu versuchen."
+    },
     "form": {
       "baseUrl": "API-Endpunkt",
       "providerKey": "Anbieterschlüssel",

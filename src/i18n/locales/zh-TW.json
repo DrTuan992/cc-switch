@@ -3519,6 +3519,27 @@
     }
   },
   "hermes": {
+    "fallback": {
+      "title": "容錯移轉鏈",
+      "description": "主要模型失敗後，Hermes 會依序嘗試這些供應商。鏈為空時停用容錯移轉。適用於新建的 Hermes 工作階段。",
+      "provider": "供應商",
+      "model": "模型",
+      "savedProvider": "已儲存的供應商",
+      "manual": "手動輸入供應商 / 選擇已儲存的供應商…",
+      "baseUrl": "基底 URL",
+      "keyEnv": "API 金鑰環境變數",
+      "storedKey": "已儲存的 API 金鑰將保留（已隱藏）。設定 API 金鑰環境變數可取代該金鑰。",
+      "add": "新增備用供應商",
+      "remove": "移除",
+      "up": "上移",
+      "down": "下移",
+      "cancel": "取消",
+      "save": "儲存",
+      "saving": "儲存中…",
+      "loading": "載入中…",
+      "loadError": "無法載入容錯移轉設定。請關閉對話方塊後重新開啟以重試。",
+      "saveError": "無法儲存容錯移轉設定。請檢查所選的設定儲存目標，重新開啟對話方塊後重試。"
+    },
     "form": {
       "baseUrl": "API 端點",
       "providerKey": "供應商標識",

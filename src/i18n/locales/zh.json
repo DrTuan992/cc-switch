@@ -3519,6 +3519,27 @@
     }
   },
   "hermes": {
+    "fallback": {
+      "title": "故障转移链",
+      "description": "主模型失败后，Hermes 会按顺序尝试这些供应商。链为空时禁用故障转移。适用于新建的 Hermes 会话。",
+      "provider": "供应商",
+      "model": "模型",
+      "savedProvider": "已保存的供应商",
+      "manual": "手动输入供应商 / 选择已保存的供应商…",
+      "baseUrl": "基础 URL",
+      "keyEnv": "API 密钥环境变量",
+      "storedKey": "已保存的 API 密钥将保留（已隐藏）。设置 API 密钥环境变量可替换该密钥。",
+      "add": "添加备用供应商",
+      "remove": "移除",
+      "up": "上移",
+      "down": "下移",
+      "cancel": "取消",
+      "save": "保存",
+      "saving": "保存中…",
+      "loading": "加载中…",
+      "loadError": "无法加载故障转移配置。请关闭对话框后重新打开以重试。",
+      "saveError": "无法保存故障转移配置。请检查所选的配置保存目标，重新打开对话框后重试。"
+    },
     "form": {
       "baseUrl": "API 端点",
       "providerKey": "供应商标识",
