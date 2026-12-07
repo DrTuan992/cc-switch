@@ -478,6 +478,113 @@ fn write_yaml_section_to_config_locked(
 }
 
 // ============================================================================
+// Ordered fallback chain
+// ============================================================================
+
+/// Entries intentionally remain open objects: round-trip unknown options and
+/// credentials without interpreting or logging them.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HermesFallbackConfig {
+    pub config_path: String,
+    pub entries: Vec<serde_json::Value>,
+}
+
+fn fallback_entries(config: &serde_yaml::Value) -> Result<Vec<serde_json::Value>, AppError> {
+    let value = if let Some(modern) = config.get("fallback_providers") {
+        modern.clone()
+    } else if let Some(legacy) = config.get("fallback_model") {
+        if legacy.is_null() {
+            serde_yaml::Value::Sequence(Vec::new())
+        } else {
+            serde_yaml::Value::Sequence(vec![legacy.clone()])
+        }
+    } else {
+        serde_yaml::Value::Sequence(Vec::new())
+    };
+    let entries = yaml_to_json(&value)?;
+    let entries = entries.as_array().ok_or_else(|| {
+        AppError::Config("Hermes fallback_providers must be a list".into())
+    })?;
+    validate_fallback_entries(entries)?;
+    Ok(entries.clone())
+}
+
+fn validate_fallback_entries(entries: &[serde_json::Value]) -> Result<(), AppError> {
+    for (index, entry) in entries.iter().enumerate() {
+        for key in ["provider", "model"] {
+            if entry.get(key).and_then(|v| v.as_str()).is_none_or(|v| v.trim().is_empty()) {
+                return Err(AppError::Config(format!(
+                    "Fallback entry {} requires a non-empty {key}", index + 1
+                )));
+            }
+        }
+        for key in ["base_url", "key_env", "api_key", "api_mode"] {
+            if entry.get(key).is_some_and(|v| !v.is_string()) {
+                return Err(AppError::Config(format!(
+                    "Fallback entry {} has an invalid {key}", index + 1
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn get_fallback_config() -> Result<HermesFallbackConfig, AppError> {
+    let _guard = crate::sync_utils::lock_file_operation(hermes_write_lock());
+    Ok(HermesFallbackConfig {
+        config_path: get_hermes_config_path().display().to_string(),
+        entries: fallback_entries(&read_hermes_config()?)?,
+    })
+}
+
+/// Validate before backup/write; migrate legacy in the SAME atomic write so
+/// an empty modern list cannot accidentally reactivate fallback_model.
+pub fn set_fallback_config(
+    config_path: &str,
+    entries: Vec<serde_json::Value>,
+) -> Result<HermesWriteOutcome, AppError> {
+    let _guard = crate::sync_utils::lock_file_operation(hermes_write_lock());
+    let path = get_hermes_config_path();
+    if path != PathBuf::from(config_path) {
+        return Err(AppError::Config("Hermes config target changed; reopen the fallback dialog".into()));
+    }
+    validate_fallback_entries(&entries)?;
+    let mut config = read_hermes_config()?;
+    let mapping = config.as_mapping_mut().ok_or_else(|| {
+        AppError::Config("Hermes config must be a YAML mapping".into())
+    })?;
+    let value = json_to_yaml(&serde_json::Value::Array(entries))?;
+    mapping.insert(serde_yaml::Value::from("fallback_providers"), value.clone());
+    mapping.remove(serde_yaml::Value::from("fallback_model"));
+    let raw = match fs::read_to_string(&path) {
+        Ok(raw) => raw,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(AppError::io(&path, e)),
+    };
+    let updated = replace_yaml_section(&raw, "fallback_providers", &value)?;
+    let updated = remove_all_sections(&updated, "fallback_model");
+    // Refuse unusual YAML layouts the section-preserving writer cannot safely
+    // edit (e.g. flow mappings / quoted keys), instead of corrupting them.
+    let parsed = serde_yaml::from_str::<serde_yaml::Value>(&deduplicate_top_level_keys(&updated))
+        .map_err(|_| AppError::Config("Cannot safely update this Hermes YAML layout".into()))?;
+    if parsed != config {
+        return Err(AppError::Config("Cannot safely update this Hermes YAML layout".into()));
+    }
+    if updated == raw {
+        return Ok(HermesWriteOutcome::default());
+    }
+    let backup_path = if raw.is_empty() { None } else { Some(create_hermes_backup(&raw)?) };
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| AppError::io(parent, e))?;
+    }
+    atomic_write(&path, updated.as_bytes())?;
+    Ok(HermesWriteOutcome {
+        backup_path: backup_path.map(|p| p.display().to_string()),
+    })
+}
+
+// ============================================================================
 // Provider Functions
 // ============================================================================
 
@@ -1272,6 +1379,90 @@ mod tests {
         let result = test_fn();
         drop(env);
         result
+    }
+
+    #[test]
+    #[serial]
+    fn fallback_roundtrip_preserves_secrets_unknown_fields_and_unrelated_yaml() {
+        with_test_home(|| {
+            let path = get_hermes_config_path();
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let raw = "# keep me\nagent:\n  max_turns: 42 # unchanged\nfallback_providers:\n  - provider: custom\n    model: old\n    api_key: test-secret\n    future_option: true\n";
+            fs::write(&path, raw).unwrap();
+            let mut loaded = get_fallback_config().unwrap();
+            loaded.entries[0]["model"] = serde_json::json!("new");
+            let outcome = set_fallback_config(&loaded.config_path, loaded.entries).unwrap();
+            assert_eq!(fs::read_to_string(outcome.backup_path.unwrap()).unwrap(), raw);
+            let saved = fs::read_to_string(&path).unwrap();
+            assert!(saved.starts_with("# keep me\nagent:\n  max_turns: 42 # unchanged\n"));
+            let entry = &get_fallback_config().unwrap().entries[0];
+            assert_eq!(entry["api_key"], "test-secret");
+            assert_eq!(entry["future_option"], true);
+            assert_eq!(entry["model"], "new");
+        });
+    }
+
+    #[test]
+    #[serial]
+    fn fallback_legacy_migrates_and_clearing_disables_both_forms() {
+        with_test_home(|| {
+            let path = get_hermes_config_path();
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "fallback_model:\n  provider: openai\n  model: legacy\n  key_env: OLD_KEY\nagent:\n  max_turns: 7\n").unwrap();
+            let loaded = get_fallback_config().unwrap();
+            assert_eq!(loaded.entries[0]["model"], "legacy");
+            set_fallback_config(&loaded.config_path, loaded.entries).unwrap();
+            let saved = read_hermes_config().unwrap();
+            assert!(saved.get("fallback_model").is_none());
+            assert_eq!(saved["fallback_providers"][0]["key_env"].as_str(), Some("OLD_KEY"));
+            // Even with a legacy value present, the explicit empty list wins.
+            fs::write(&path, "fallback_providers: []\nfallback_model:\n  provider: openai\n  model: old\n").unwrap();
+            assert!(get_fallback_config().unwrap().entries.is_empty());
+            set_fallback_config(&loaded.config_path, vec![]).unwrap();
+            assert!(read_hermes_config().unwrap().get("fallback_model").is_none());
+            assert!(get_fallback_config().unwrap().entries.is_empty());
+        });
+    }
+
+    #[test]
+    #[serial]
+    fn fallback_invalid_entries_and_changed_target_never_write() {
+        with_test_home(|| {
+            let path = get_hermes_config_path();
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let raw = "agent:\n  max_turns: 7\n";
+            fs::write(&path, raw).unwrap();
+            for entry in [
+                serde_json::json!({"provider": "", "model": "m"}),
+                serde_json::json!({"provider": "openai", "model": " "}),
+                serde_json::json!({"provider": "openai", "model": "m", "key_env": 42}),
+                serde_json::json!("invalid"),
+            ] {
+                assert!(set_fallback_config(&path.display().to_string(), vec![entry]).is_err());
+                assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+            }
+            assert!(set_fallback_config("unrelated/config.yaml", vec![]).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+            fs::write(&path, "fallback_providers: invalid\n").unwrap();
+            assert!(get_fallback_config().is_err());
+            fs::write(&path, "agent: [broken\n").unwrap();
+            assert!(set_fallback_config(&path.display().to_string(), vec![]).is_err());
+        });
+    }
+
+    #[test]
+    #[serial]
+    fn fallback_preserves_order_and_profile_override() {
+        with_test_home(|| {
+            let loaded = get_fallback_config().unwrap();
+            assert_eq!(PathBuf::from(&loaded.config_path), get_hermes_dir().join("config.yaml"));
+            let entries = vec![
+                serde_json::json!({"provider": "custom", "model": "b", "base_url": "https://b.test/v1", "key_env": "B_KEY"}),
+                serde_json::json!({"provider": "openrouter", "model": "a"}),
+            ];
+            set_fallback_config(&loaded.config_path, entries.clone()).unwrap();
+            assert_eq!(get_fallback_config().unwrap().entries, entries);
+        });
     }
 
     // ---- sanitize_hermes_provider_keys tests ----

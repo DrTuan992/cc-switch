@@ -1932,6 +1932,8 @@ pub fn run() {
             commands::import_hermes_providers_from_live,
             commands::get_hermes_live_provider_ids,
             commands::get_hermes_model_config,
+            commands::get_hermes_fallback_config,
+            commands::set_hermes_fallback_config,
             commands::open_hermes_web_ui,
             commands::launch_hermes_dashboard,
             commands::get_hermes_memory,

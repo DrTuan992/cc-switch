@@ -46,6 +46,19 @@ pub fn get_hermes_model_config() -> Result<Option<hermes_config::HermesModelConf
     hermes_config::get_model_config()
 }
 
+#[tauri::command]
+pub fn get_hermes_fallback_config() -> Result<hermes_config::HermesFallbackConfig, AppError> {
+    hermes_config::get_fallback_config()
+}
+
+#[tauri::command]
+pub fn set_hermes_fallback_config(
+    config_path: String,
+    entries: Vec<serde_json::Value>,
+) -> Result<hermes_config::HermesWriteOutcome, AppError> {
+    hermes_config::set_fallback_config(&config_path, entries)
+}
+
 // ============================================================================
 // Memory Files Commands
 // ============================================================================

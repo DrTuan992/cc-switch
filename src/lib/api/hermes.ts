@@ -8,14 +8,36 @@ import type {
 /**
  * Hermes Agent configuration API (CC Switch side).
  *
- * CC Switch intentionally keeps its Hermes surface minimal — deep configuration
- * (model, agent behavior, env vars, skills, cron, logs, analytics) lives in
- * the Hermes Web UI at http://127.0.0.1:9119. CC Switch only reads the `model`
- * section to highlight the active provider and launches the Hermes Web UI for
- * everything else. Writes to `model` happen implicitly via
- * `apply_switch_defaults` when the user switches providers.
+ * CC Switch manages the active provider, memory files and the ordered fallback
+ * chain. Deep configuration remains in the Hermes Web UI. Fallback writes use
+ * the resolved profile target returned on load and never change `model`.
  */
+export interface HermesFallbackEntry {
+  provider: string;
+  model: string;
+  base_url?: string;
+  key_env?: string;
+  api_key?: string;
+  api_mode?: string;
+  [key: string]: unknown;
+}
+
+export interface HermesFallbackConfig {
+  configPath: string;
+  entries: HermesFallbackEntry[];
+}
+
 export const hermesApi = {
+  async getFallbackConfig(): Promise<HermesFallbackConfig> {
+    return await invoke("get_hermes_fallback_config");
+  },
+
+  async setFallbackConfig(
+    configPath: string,
+    entries: HermesFallbackEntry[],
+  ): Promise<{ backupPath?: string }> {
+    return await invoke("set_hermes_fallback_config", { configPath, entries });
+  },
   async getModelConfig(): Promise<HermesModelConfig | null> {
     return await invoke("get_hermes_model_config");
   },

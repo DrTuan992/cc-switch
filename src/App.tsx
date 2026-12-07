@@ -199,6 +199,9 @@ const ToolsPanel = lazy(() => import("@/components/openclaw/ToolsPanel"));
 const AgentsDefaultsPanel = lazy(
   () => import("@/components/openclaw/AgentsDefaultsPanel"),
 );
+const HermesFallbackDialog = lazy(
+  () => import("@/components/hermes/HermesFallbackDialog"),
+);
 const HermesMemoryPanel = lazy(
   () => import("@/components/hermes/HermesMemoryPanel"),
 );
@@ -1104,6 +1107,7 @@ function App() {
     };
   }, []);
 
+  const [fallbackDialogOpen, setFallbackDialogOpen] = useState(false);
   const [launchDashboardOpen, setLaunchDashboardOpen] = useState(false);
   const openHermesWebUI = useOpenHermesWebUI(() =>
     setLaunchDashboardOpen(true),
@@ -1547,6 +1551,15 @@ function App() {
             (settingsData?.showProfileSwitcher ?? false) && (
               <ProfileSwitcher activeApp={activeApp} />
             )}
+          {activeApp === "hermes" && currentView === "providers" && (
+            <Button
+              variant="quiet"
+              size="regular"
+              onClick={() => setFallbackDialogOpen(true)}
+            >
+              {t("hermes.fallback.title", { defaultValue: "Fallback chain" })}
+            </Button>
+          )}
           {activeApp === "hermes" && (
             <Button
               variant="quiet"
@@ -1988,6 +2001,13 @@ function App() {
       </div>
 
       <Suspense fallback={null}>
+        {activeApp === "hermes" && fallbackDialogOpen && (
+          <HermesFallbackDialog
+            open={fallbackDialogOpen}
+            onOpenChange={setFallbackDialogOpen}
+            providers={providers}
+          />
+        )}
         {(isAddOpen || hasOpenedAdd) && (
           <AddProviderDialog
             open={isAddOpen}

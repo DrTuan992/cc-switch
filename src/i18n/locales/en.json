@@ -3519,6 +3519,27 @@
     }
   },
   "hermes": {
+    "fallback": {
+      "title": "Fallback chain",
+      "description": "Hermes tries these providers in order after the primary model fails. An empty chain disables fallback. Applies to new Hermes sessions.",
+      "provider": "Provider",
+      "model": "Model",
+      "savedProvider": "Saved provider",
+      "manual": "Manual provider / choose saved…",
+      "baseUrl": "Base URL",
+      "keyEnv": "Key environment variable",
+      "storedKey": "Stored API key preserved (hidden). Set a key environment variable to replace it.",
+      "add": "Add fallback",
+      "remove": "Remove",
+      "up": "Move up",
+      "down": "Move down",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving…",
+      "loading": "Loading…",
+      "loadError": "Could not load fallback configuration. Close and reopen to retry.",
+      "saveError": "Could not save fallback configuration. Check the selected config target and reopen to retry."
+    },
     "form": {
       "baseUrl": "API Endpoint",
       "providerKey": "Provider Key",
