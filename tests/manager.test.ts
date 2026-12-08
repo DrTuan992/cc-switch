@@ -96,7 +96,7 @@ it("prevalidates final malformed target before any write", async () => {
   await expect(m.sync("all")).rejects.toThrow();
   expect(b.writes).toBe(0);
 });
-it("source to all is explicit and strips all credential forms and references", async () => {
+it("source to all is explicit and strips all credential forms, keeping pure env references", async () => {
   const b = new TestBridge();
   const m = new Manager(b);
   await m.open("C:/isolated");
@@ -122,11 +122,12 @@ it("source to all is explicit and strips all credential forms and references", a
   );
   await m.propagate(m.profiles[0].path);
   const other = JSON.stringify(m.store.snapshots[m.profiles[1].path]);
-  for (const s of ["private", "MINE", "SECRET", "cmd", "Authorization"])
+  for (const s of ["private", "MINE", "cmd", "Authorization"])
     expect(other).not.toContain(s);
+  expect(other).toContain("${SECRET}");
   expect(b.writes).toBe(0);
 });
-it("source propagation removes env references nested in arrays", async () => {
+it("source propagation strips mixed secret strings but keeps pure env references in arrays", async () => {
   const b = new TestBridge();
   const m = new Manager(b);
   await m.open("C:/isolated");
@@ -134,14 +135,47 @@ it("source propagation removes env references nested in arrays", async () => {
     m.profiles[0].path,
     extract({
       providers: {
-        mine: { options: ["${PRIVATE}", { url: "${PRIVATE}", ok: true }] },
+        mine: { options: ["Bearer ${PRIVATE}", { url: "${PRIVATE}", ok: true }] },
       },
     }),
   );
   await m.propagate(m.profiles[0].path);
-  expect(JSON.stringify(m.store.snapshots[m.profiles[1].path])).not.toContain(
-    "PRIVATE",
+  const other = JSON.stringify(m.store.snapshots[m.profiles[1].path]);
+  expect(other).not.toContain("Bearer");
+  expect(other).toContain("${PRIVATE}");
+});
+it("propagation strips every credential form including authorization", async () => {
+  const b = new TestBridge();
+  const m = new Manager(b);
+  await m.open("C:/isolated");
+  await m.save(
+    m.profiles[0].path,
+    extract({
+      providers: {
+        mine: { base_url: "https://x/v1", authorization: "Bearer sk-private" },
+      },
+    }),
   );
+  await m.propagate(m.profiles[0].path);
+  const other = JSON.stringify(m.store.snapshots[m.profiles[1].path]);
+  expect(other).not.toContain("authorization");
+  expect(other).not.toContain("sk-private");
+  expect(b.writes).toBe(0);
+});
+it("propagation keeps env-referenced custom endpoints instead of dead-ending", async () => {
+  const b = new TestBridge();
+  const m = new Manager(b);
+  await m.open("C:/isolated");
+  await m.save(
+    m.profiles[0].path,
+    extract({
+      custom_providers: [{ name: "proxy", base_url: "${OPENAI_BASE_URL}" }],
+    }),
+  );
+  await m.propagate(m.profiles[0].path);
+  expect(m.store.snapshots[m.profiles[1].path].custom_providers).toEqual([
+    { name: "proxy", base_url: "${OPENAI_BASE_URL}" },
+  ]);
 });
 it("canonical keys include full path not just profile name; malformed source never replaces saved data", async () => {
   const b = new TestBridge();

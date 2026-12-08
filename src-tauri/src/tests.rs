@@ -2,7 +2,7 @@ use super::*;
 use tempfile::TempDir;
 fn fixture() -> (TempDir, PathBuf) {
  let d=TempDir::new().unwrap();let r=d.path().join("hermes");fs::create_dir(&r).unwrap();fs::write(r.join("config.yaml"),"model: first\nmemory: {enabled: false}\n").unwrap();
- let p=r.join("profiles/coder");fs::create_dir_all(&p).unwrap();fs::write(p.join("SOUL.md"),"identity").unwrap();
+ let p=r.join("profiles/coder");fs::create_dir_all(&p).unwrap();fs::write(p.join("SOUL.md"),"identity").unwrap();fs::write(p.join("profile.yaml"),"").unwrap();
  fs::create_dir_all(r.join("profiles/logs-only")).unwrap();(d,r)
 }
 #[test] fn native_shape_validation_matches_renderer(){for s in ["model: {}\nproviders: {a: {key_env: 42}}","fallback_providers: [{provider: nous}]","custom_providers: [{name: x}]","model: {provider: []}"]{assert!(parse_yaml(s).is_err());}}
@@ -17,5 +17,15 @@ fn fixture() -> (TempDir, PathBuf) {
 #[cfg(windows)]
 #[test] fn junction_escape_is_rejected(){use std::process::Command;let (_d,r)=fixture();let outside=r.with_file_name("outside");fs::create_dir(&outside).unwrap();fs::write(outside.join("config.yaml"),"model: secret").unwrap();let link=r.join("profiles/linked");let ok=Command::new("cmd").args(["/C","mklink","/J"]).arg(&link).arg(&outside).output().unwrap();assert!(ok.status.success());assert!(discover_root(&r).is_err());}
 #[cfg(unix)]
-#[test] fn config_symlink_is_rejected(){use std::os::unix::fs::symlink;let (_d,r)=fixture();let p=r.join("config.yaml");fs::rename(&p,r.join("original")).unwrap();symlink(r.join("original"),&p).unwrap();assert!(discover_root(&r).is_err());}
+#[test] fn config_symlink_is_rejected(){use std::os::unix::fs::symlink;let (_d,r)=fixture();fs::remove_dir_all(r.join("profiles")).unwrap();let p=r.join("config.yaml");fs::rename(&p,r.join("original")).unwrap();symlink(r.join("original"),&p).unwrap();assert!(discover_root(&r).is_err());}
+#[test] fn lone_env_state_or_soul_never_qualifies_but_yaml_anchors_do(){let d=TempDir::new().unwrap();let r=d.path().join("proj");fs::create_dir(&r).unwrap();
+ for name in [".env","state.db","SOUL.md","auth.json"]{fs::write(r.join(name),"x").unwrap();}
+ assert!(discover_root(&r).is_err());
+ fs::create_dir_all(r.join("profiles/dev")).unwrap();fs::write(r.join("profiles/dev/.env"),"X=1").unwrap();fs::write(r.join("profiles/dev/SOUL.md"),"soul").unwrap();
+ fs::write(r.join("config.yaml"),"model: m\n").unwrap();
+ assert_eq!(discover_root(&r).unwrap().profiles.len(),1);
+ fs::write(r.join("profiles/dev/config.yaml"),"model: dev\n").unwrap();
+ assert_eq!(discover_root(&r).unwrap().profiles.len(),2);
+ fs::remove_file(r.join("config.yaml")).unwrap();fs::write(r.join("profile.yaml"),"providers: {}\n").unwrap();
+ assert!(discover_root(&r).is_ok());}
 #[test] fn store_permissions_and_atomic_replacement(){let d=TempDir::new().unwrap();let p=d.path().join("desired.json");atomic_write(&p,b"one").unwrap();atomic_write(&p,b"two").unwrap();assert_eq!(fs::read_to_string(&p).unwrap(),"two");#[cfg(unix)]{use std::os::unix::fs::PermissionsExt;assert_eq!(fs::metadata(&p).unwrap().permissions().mode()&0o777,0o600);}}

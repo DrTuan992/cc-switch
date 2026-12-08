@@ -5,6 +5,7 @@ import {
   parseConfig,
   validate,
   drift,
+  sensitive,
   type Desired,
   object,
 } from "./domain";
@@ -24,19 +25,28 @@ export interface Bridge {
   discover(root: string): Promise<Discovery>;
   commit(root: string, edits: Edit[]): Promise<Result[]>;
 }
-// Copying a source never copies credentials or even environment references. Each
-// destination must supply its own references. auth.json/.env are outside this API.
+// Copying a source never copies credential values: every key matching the
+// shared sensitive rule (domain.sensitive) is dropped, and strings that merely
+// embed "${...}" inside other text are dropped too. A pure "${VAR}" or
+// "${env:VAR}" reference is kept unexpanded so an env-backed endpoint survives
+// propagation as a non-empty value without leaking any secret.
+// auth.json/.env are outside this API.
+const reference = (v: string) =>
+  /^\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*\}$/.test(v);
 function withoutCredentials(v: any): any {
-  if (typeof v === "string" && v.includes("${")) return "";
+  if (typeof v === "string") return reference(v) ? v : v.includes("${") ? "" : v;
   if (Array.isArray(v)) return v.map(withoutCredentials);
   if (object(v))
     return Object.fromEntries(
       Object.entries(v)
         .filter(
           ([k, x]) =>
-            !/api.?key|key_env|key_cmd|token|secret|password|headers|credential/i.test(
-              k,
-            ) && !(typeof x === "string" && x.includes("${")),
+            !sensitive(k) &&
+            !(
+              typeof x === "string" &&
+              x.includes("${") &&
+              !reference(x)
+            ),
         )
         .map(([k, x]) => [k, withoutCredentials(x)]),
     );

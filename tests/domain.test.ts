@@ -193,6 +193,24 @@ it("native removal also removes colliding legacy list entries without deleting u
 it("multi-document YAML is refused rather than reading the first document only", () => {
   expect(() => parseConfig("model: x\n---\nmodel: y")).toThrow();
 });
+it("legacy scalar fallback_model is unmanaged instead of making the root unopenable", () => {
+  for (const text of ["fallback_model: gpt-4o-mini\n", "fallback_model: 42\n"])
+    expect(() => validate(extract(parseConfig(text)))).not.toThrow();
+  expect(
+    extract(parseConfig("fallback_model: gpt-4o-mini\n")).fallback_providers,
+  ).toEqual([]);
+  expect(
+    extract(
+      parseConfig(
+        "fallback_model: gpt-4o-mini\nfallback_providers:\n  - {provider: nous, model: old}\n",
+      ),
+    ).fallback_providers,
+  ).toEqual([{ provider: "nous", model: "old" }]);
+  expect(
+    extract({ fallback_model: { provider: "nous", model: "old" } })
+      .fallback_providers,
+  ).toEqual([{ provider: "nous", model: "old" }]);
+});
 describe("provider slice import", () => {
   it("accepts fresh model sentinel and preserves non-provider data", () => {
     const live = parseConfig(

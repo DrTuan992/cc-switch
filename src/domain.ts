@@ -33,9 +33,13 @@ export function extract(config: Obj): Desired {
     custom_providers:
       config.custom_providers === undefined ? [] : config.custom_providers,
     model: config.model ?? "",
+    // Modern fallback_providers wins. A dict fallback_model is the legacy
+    // managed form and imports as one entry; a scalar fallback_model (e.g.
+    // "gpt-4o-mini") is legacy-unmanaged and is left out instead of making
+    // the whole root unopenable. sync() still rewrites it away later.
     fallback_providers:
       config.fallback_providers === undefined
-        ? config.fallback_model
+        ? object(config.fallback_model)
           ? [config.fallback_model]
           : []
         : config.fallback_providers,
@@ -48,7 +52,7 @@ export function merge(live: Obj, desired: Desired): Obj {
   return { ...out, ...structuredClone(desired) };
 }
 const hidden = "[CCSW: secret giu nguyen]";
-const sensitive = (key: string) =>
+export const sensitive = (key: string) =>
   /api.?key|key_env|key_cmd|token|secret|password|authorization|headers|credential/i.test(
     key,
   );

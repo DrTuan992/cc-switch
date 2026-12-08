@@ -4,7 +4,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{collections::BTreeSet, fs, io::Write, path::{Component, Path, PathBuf}, sync::Mutex};
 use tauri::Manager;
-const IDENTITY: &[&str]=&["config.yaml", ".env", "SOUL.md", "profile.yaml", "auth.json", "state.db"];
+// Only a decisive YAML anchor qualifies a folder as a Hermes home. Generic
+// files like .env/state.db/SOUL.md/auth.json exist in any dev project; a lone
+// one must never let sync create or overwrite config.yaml there.
+const IDENTITY: &[&str]=&["config.yaml", "profile.yaml"];
 const MANAGED: &[&str]=&["providers","custom_providers","model","fallback_providers","fallback_model"];
 const IO_ERROR: &str="Khong the truy cap tep an toan; khong hien noi dung bi mat.";
 const YAML_ERROR: &str="YAML/cau truc khong hop le; khong ghi tep.";
