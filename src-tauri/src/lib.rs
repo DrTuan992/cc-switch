@@ -83,6 +83,7 @@ fn private(p:&Path,dir:bool)->R<()> {
  Ok(())
 }
 fn atomic_write(p:&Path,bytes:&[u8])->R<()> {
+ if bytes.len()>4*1024*1024 {return Err("The configuration file is too large.".into());}
  no_links(p)?;let parent=p.parent().ok_or(IO_ERROR)?;
  let mut tmp=io(tempfile::NamedTempFile::new_in(parent))?;private(tmp.path(),false)?;
  io(tmp.write_all(bytes))?;io(tmp.as_file().sync_all())?;
@@ -105,7 +106,7 @@ where F: FnMut(&Path, &[u8]) -> R<()> {
  let p=Path::new(&e.path);no_links(p)?;
  if !p.starts_with(&root)||!allow.contains(&e.path)||!seen.insert(&e.path){return Err("The file is not in the allowed profile list.".into());}
  if read_config(p)?!=e.before {return Err("The configuration has changed; reload before syncing.".into());}
- let before=match &e.before{Some(s)=>parse_yaml(s)?,None=>serde_yaml::Value::Mapping(Default::default())};let after=parse_yaml(&e.after)?;
+ let before=match &e.before{Some(s)=>{let v:serde_yaml::Value=serde_yaml::from_str(s).map_err(|_|YAML_ERROR.to_string())?;if !v.is_mapping(){return Err(YAML_ERROR.into());}v},None=>serde_yaml::Value::Mapping(Default::default())};let after=parse_yaml(&e.after)?;
  if unmanaged(before)!=unmanaged(after){return Err("Changes outside provider, model and fallback settings are not allowed.".into());}
  }
  let mut results:Vec<ApplyResult>=Vec::new();
@@ -120,6 +121,17 @@ where F: FnMut(&Path, &[u8]) -> R<()> {
  let write=read_config(Path::new(&e.path)).and_then(|s|if s==e.before{writer(Path::new(&e.path),e.after.as_bytes())}else{Err("The file changed after preflight validation.".into())});
  if write.is_err() {
  results[i].status="failed (check backup)".into();
+ // The writer may have persisted successfully before read-back failed.
+ // Restore this target only if it still contains exactly our intended bytes.
+ let current=Path::new(&e.path);
+ match read_config(current) {
+  Ok(s) if s.as_deref()==Some(e.after.as_str()) => {
+   let restored=match &e.before {Some(old)=>atomic_write(current,old.as_bytes()),None=>io(fs::remove_file(current))};
+   results[i].status=if restored.is_ok(){"failed (rolled-back; check backup)"}else{"rollback-failed (check backup)"}.into();
+  },
+  Ok(s) if s==e.before => {},
+  _ => {results[i].status="rollback-failed (check backup)".into();}
+ }
  for j in (0..i).rev(){let prior=&edits[j];let p=Path::new(&prior.path);
  let rollback=read_config(p).and_then(|s|if s.as_deref()==Some(prior.after.as_str()){match &prior.before{Some(old)=>atomic_write(p,old.as_bytes()),None=>io(fs::remove_file(p))}}else{Err(IO_ERROR.into())});
  results[j].status=if rollback.is_ok(){"rolled-back"}else{"rollback-failed (check backup)"}.into();}

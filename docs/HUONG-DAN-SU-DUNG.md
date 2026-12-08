@@ -22,8 +22,8 @@ hay ID cua CC Switch goc; co the chay song song CC Switch.
 1. **Mo root Hermes** - nhap duong dan root (vi du `C:\Users\<ban>\.hermes`)
    hoac `HERMES_HOME` cua mot profile cu the, bam `Mo root Hermes`. Ung dung
    goi y cac root hop le nhung khong tu ghi vao root goi y. Chi thu muc co
-   tep identity (`config.yaml`, `.env`, `SOUL.md`, `profile.yaml`, `auth.json`
-   hoac `state.db`) moi duoc nhan dien la profile; khong quet thu tu tinh.
+   `config.yaml` hoac `profile.yaml` moi duoc nhan dien la profile. Chi co
+   `.env`, `SOUL.md`, `auth.json` hay `state.db` thi KHONG du dieu kien.
 2. **Chon profile dang quan ly** - danh sach chi gom profile da phat hien.
    Lan mo dau tien, cau hinh hien tai duoc nhap vao kho CCSW lam ban mong
    muon; chua co ghi nao ra Hermes.

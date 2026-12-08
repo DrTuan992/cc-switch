@@ -64,7 +64,7 @@ export class Manager {
       !object(store.snapshots) ||
       typeof store.root !== "string"
     )
-      throw new Error("Kho CCSW khong hop le; giu nguyen tep.");
+      throw new Error("Invalid CCSW store; files have not been modified.");
     for (const d of Object.values(store.snapshots)) validate(d);
     const found = await this.bridge.discover(root);
     const next = structuredClone(store);
@@ -83,7 +83,7 @@ export class Manager {
   async refresh() {
     const found = await this.bridge.discover(this.root);
     if (found.root !== this.root)
-      throw new Error("Root da thay doi; chon lai.");
+      throw new Error("Root has changed; select it again.");
     this.profiles = found.profiles;
   }
   status(p: Profile): string {
@@ -91,17 +91,17 @@ export class Manager {
       const d = extract(p.text === null ? {} : parseConfig(p.text));
       validate(d);
       return !this.store.snapshots[p.path]
-        ? "chua nhap"
+        ? "not imported"
         : drift(d, this.store.snapshots[p.path])
           ? "drift"
-          : "dong bo";
+          : "in sync";
     } catch {
-      return "YAML loi";
+      return "invalid YAML";
     }
   }
   private target(path: string) {
     if (!this.profiles.some((p) => p.path === path))
-      throw new Error("Profile khong nam trong root da chon.");
+      throw new Error("Profile is not in the selected root.");
   }
   async save(path: string, d: Desired) {
     this.target(path);
@@ -141,11 +141,12 @@ export class Manager {
       const d = this.store.snapshots[p.path];
       if (!d)
         throw new Error(
-          "Profile moi chua co ban quan ly; mo lai root de nhap.",
+          "New profile has no saved configuration; reopen the root to import it.",
         );
       validate(d);
       const live = p.text === null ? {} : parseConfig(p.text);
-      validate(extract(live));
+      // Parse live YAML strictly, but allow valid saved settings to repair
+      // malformed managed values. Unmanaged settings are preserved by merge.
       if (
         p.text !== null &&
         !drift(extract(live), d) &&

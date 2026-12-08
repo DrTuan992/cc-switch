@@ -156,7 +156,7 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
         }
       })
       .catch(() => {
-        if (alive) setError("Khong the mo kho CCSW. Khong ghi Hermes.");
+        if (alive) setError("Unable to open the CCSW store. Hermes has not been modified.");
       });
     return () => {
       alive = false;
@@ -174,7 +174,9 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
       setError(
         e instanceof Error
           ? e.message
-          : "Thao tac that bai; kiem tra quyen tep va backup.",
+          : typeof e === "string"
+            ? e
+            : "Operation failed. Check file permissions and backups.",
       );
     } finally {
       setBusy(false);
@@ -182,7 +184,7 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
   };
   const select = (path: string) => {
     if (dirty) {
-      setError("Luu ban quan ly truoc khi doi profile/root/pham vi.");
+      setError("Save your configuration before changing the profile, root or scope.");
       return;
     }
     setProfile(path);
@@ -192,8 +194,13 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
     setResults([]);
   };
   const change = (d: Desired) => {
+    if (d.custom_providers.length !== draft?.custom_providers.length)
+      setRoute("native:nous");
     setDraft(d);
     setDirty(true);
+    setError("");
+    setNotice("");
+    setResults([]);
   };
   const loadDraft = () => {
     setDraft(structuredClone(manager!.store.snapshots[profile]));
@@ -210,26 +217,26 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
     <div className="shell">
       <header>
         <div>
-          <div className="eyebrow">HERMES PROVIDER MANAGER · DOC LAP</div>
+          <div className="eyebrow">HERMES PROVIDER MANAGER · INDEPENDENT</div>
           <h1>CCSW Tuan V1</h1>
           <p>
-            Ban quan ly la nguon chuan. Hermes nang cap? Khoi phuc lai trong 1
-            click.
+            Your saved configuration is the source of truth. Restore it in one
+            click after a Hermes update.
           </p>
         </div>
-        <span className="badge">v1.0 · Hermes only</span>
+        <span className="badge">v1.0.1 · Hermes only</span>
       </header>
       {!bridge && (
         <div className="warning">
-          Mo bang ung dung desktop de doc/sua config that. Ban web chi xem giao
-          dien, khong gia lap dong bo.
+          Open the desktop app to read or edit real configuration files. This web
+          preview only shows the interface and does not simulate syncing.
         </div>
       )}
       <section className="rootbar">
         <label className="field grow">
-          Root Hermes (hoac HERMES_HOME cua profile)
+          Hermes root (or the profile's HERMES_HOME)
           <input
-            aria-label="Root Hermes"
+            aria-label="Hermes root"
             list="roots"
             value={root}
             disabled={busy || !bridge}
@@ -245,7 +252,7 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
           disabled={busy || !manager}
           onClick={() =>
             run(async () => {
-              if (dirty) throw new Error("Luu ban quan ly truoc khi doi root.");
+              if (dirty) throw new Error("Save your configuration before changing the root.");
               await manager!.open(root);
               setRoot(manager!.root);
               const p = manager!.profiles[0];
@@ -254,17 +261,17 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
               setDraft(structuredClone(manager!.store.snapshots[p.path]));
               setDirty(false);
               setAdvanced(null);
-              setNotice("Da mo root. Chi nhap vao kho CCSW; chua ghi Hermes.");
+              setNotice("Root opened. Imported into the CCSW store only; Hermes has not been modified.");
             })
           }
         >
-          Mo root Hermes
+          Open Hermes root
         </button>
       </section>
       <p className="hint">
-        Nhan Mo de xac nhan root. Tu dong nhan dien identity Hermes, khong tao
-        root doan. Khong ghi config khi khoi dong. auth.json, .env va memory
-        khong bi sao chep.
+        Click Open to confirm the root. Only recognized Hermes directories are
+        accepted; guessed paths are never created. No configuration is written
+        at startup. auth.json, .env and memories are never copied.
       </p>
       {error && (
         <div role="alert" className="error">
@@ -279,11 +286,11 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
       {draft && manager && (
         <div className="workspace">
           <aside>
-            <h2>Profiles & pham vi</h2>
+            <h2>Profiles & sync scope</h2>
             <label className="field">
-              Profile dang quan ly
+              Managed profile
               <select
-                aria-label="Profile dang quan ly"
+                aria-label="Managed profile"
                 disabled={busy}
                 value={profile}
                 onChange={(e) => select(e.target.value)}
@@ -296,28 +303,28 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
               </select>
             </label>
             <label className="field">
-              Pham vi dong bo
+              Sync scope
               <select
-                aria-label="Pham vi dong bo"
+                aria-label="Sync scope"
                 disabled={busy}
                 value={scope}
                 onChange={(e) => {
                   if (dirty) {
-                    setError("Luu ban quan ly truoc khi doi pham vi.");
+                    setError("Save your configuration before changing the scope.");
                     return;
                   }
                   setScope(e.target.value);
                 }}
               >
-                <option value={profile}>Chi profile dang chon</option>
-                <option value="all">Tat ca profiles da phat hien</option>
+                <option value={profile}>Selected profile only</option>
+                <option value="all">All discovered profiles</option>
               </select>
             </label>
             <p className="hint">
-              Tat ca = khoi phuc ban rieng cua TUNG profile, khong nhan ban
-              profile dang chon.
+              All profiles restores EACH profile's own saved configuration; it
+              does not copy the selected profile to the others.
             </p>
-            <h3>Dich ghi ro rang</h3>
+            <h3>Write targets</h3>
             <ul className="targets">
               {targets.map((p) => (
                 <li key={p.path}>
@@ -343,19 +350,19 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                   setResults(r);
                   setNotice(
                     r.every((x) => ["written", "unchanged"].includes(x.status))
-                      ? "Dong bo hoan tat. Da doc lai tung tep."
-                      : "Dong bo chua hoan tat. Xem ket qua tung profile va backup.",
+                      ? "Sync complete. Each file has been read back."
+                      : "Sync incomplete. Review each profile's results and backups.",
                   );
                 })
               }
             >
-              Khoi phuc / Dong bo 1 click
+              Restore / Sync in one click
             </button>
             <p className="warning small">
-              Dong bo THAY THE cac muc providers, custom_providers, model,
-              fallback_providers; xoa fallback_model cu. Provider da xoa trong
-              ban quan ly se bi xoa khoi config. Giu nguyen cac muc khac. Backup
-              rieng truoc khi ghi.
+              Sync REPLACES providers, custom_providers, model and
+              fallback_providers, and removes legacy fallback_model. Providers
+              removed from the saved configuration are removed from Hermes.
+              Other settings are preserved. Each file is backed up before writing.
             </p>
             <button
               disabled={busy || dirty}
@@ -363,48 +370,50 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                 run(async () => {
                   await manager.refresh();
                   setNotice(
-                    "Da doc lai trang thai Hermes, khong doi ban quan ly.",
+                    "Hermes state refreshed. Your saved configuration is unchanged.",
                   );
                 })
               }
             >
-              Kiem tra drift
+              Check for drift
             </button>
             <hr />
             <button
               disabled={busy || dirty}
               onClick={() => setConfirm("import")}
             >
-              Nhap lai tu Hermes (ghi de ban quan ly)
+              Reimport from Hermes (replace saved configuration)
             </button>
             <button
               disabled={busy || dirty || manager.profiles.length < 2}
               onClick={() => setConfirm("propagate")}
             >
-              Ap dung ban nay cho tat ca...
+              Apply this configuration to all profiles...
             </button>
             <p className="hint">
-              Ap dung tat ca la thao tac rieng: chi tao ban quan ly dich, loai
-              bo credentials, key_env, key_cmd, headers va ${"{VAR}"}. Khong
-              dong bo ngay.
+              Applying to all profiles is separate from syncing. It replaces
+              target snapshots without credentials, key_env, key_cmd, headers
+              or embedded ${"{VAR}"} strings. Pure environment-variable endpoint
+              references are preserved. Hermes is not modified until you sync.
             </p>
           </aside>
           <main>
+            <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <div className="toolbar">
               <div>
                 <h2>
-                  Cau hinh mong muon ·{" "}
+                  Desired configuration ·{" "}
                   {manager.profiles.find((p) => p.path === profile)?.name}
                 </h2>
                 <span className="hint">
                   {dirty
-                    ? "Chua luu vao kho CCSW"
-                    : "Da luu trong kho CCSW doc lap"}
+                    ? "Unsaved changes"
+                    : "Saved in the independent CCSW store"}
                 </span>
               </div>
               <div>
                 <button disabled={busy || !dirty} onClick={loadDraft}>
-                  Bo thay doi
+                  Discard changes
                 </button>
                 <button
                   className="primary"
@@ -413,20 +422,20 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                     run(async () => {
                       await manager.save(profile, draft);
                       setDirty(false);
-                      setNotice("Da luu ban quan ly. Hermes chua thay doi.");
+                      setNotice("Configuration saved. Hermes has not been modified.");
                     })
                   }
                 >
-                  Luu ban quan ly
+                  Save configuration
                 </button>
               </div>
             </div>
             <section>
-              <h2>Provider native (providers dict)</h2>
+              <h2>Native providers (providers dictionary)</h2>
               <p className="hint">
-                Sua/xoa truc tiep dict, giu ID goc va thuoc tinh la. OAuth van
-                do Hermes quan ly. Xoa override khong vo hieu provider built-in
-                trong Hermes.
+                Edit or remove dictionary entries while preserving original IDs
+                and unknown fields. Hermes still manages OAuth. Removing an
+                override does not disable the built-in Hermes provider.
               </p>
               {Object.entries(draft.providers).map(([id, p]) => (
                 <article key={id}>
@@ -434,10 +443,10 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                     <h3>{id}</h3>
                     <button
                       className="danger"
-                      aria-label={`Xoa native ${id}`}
+                      aria-label={`Remove native override ${id}`}
                       onClick={() => change(removeNative(draft, id))}
                     >
-                      Xoa override
+                      Remove override
                     </button>
                   </div>
                   <RouteFields
@@ -454,8 +463,8 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
               ))}
               <div className="inline">
                 <input
-                  aria-label="ID native moi"
-                  placeholder="ID native moi, vd openai-codex"
+                  aria-label="New native provider ID"
+                  placeholder="New native provider ID, e.g. openai-codex"
                   value={newId}
                   onChange={(e) => setNewId(e.target.value)}
                 />
@@ -465,7 +474,7 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                       !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(newId) ||
                       Object.hasOwn(draft.providers, newId)
                     ) {
-                      setError("ID provider khong hop le hoac da ton tai.");
+                      setError("Provider ID is invalid or already exists.");
                       return;
                     }
                     change({
@@ -475,17 +484,17 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                     setNewId("");
                   }}
                 >
-                  Them native
+                  Add native provider
                 </button>
               </div>
             </section>
             <section>
-              <h2>Endpoint tuy chinh (custom_providers)</h2>
+              <h2>Custom endpoints (custom_providers)</h2>
               {draft.custom_providers.map((p, i) => (
                 <article key={i}>
                   <div className="cardhead">
                     <Field
-                      label={`Ten endpoint ${i + 1}`}
+                      label={`Endpoint ${i + 1} name`}
                       value={p.name}
                       onChange={(s) =>
                         change({
@@ -507,7 +516,7 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                         })
                       }
                     >
-                      Xoa endpoint {i + 1}
+                      Remove endpoint {i + 1}
                     </button>
                   </div>
                   <RouteFields
@@ -531,7 +540,7 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                     custom_providers: [
                       ...draft.custom_providers,
                       {
-                        name: "Endpoint moi",
+                        name: "New endpoint",
                         base_url: "http://localhost:1234/v1",
                         api_mode: "chat_completions",
                       },
@@ -539,21 +548,21 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                   })
                 }
               >
-                Them endpoint
+                Add endpoint
               </button>
               <p className="hint">
-                Doi endpoint/identity se xoa credentials cu (ca
-                headers/key_cmd). Nhap key_env moi sau khi doi. Khong nhap API
-                key truc tiep; khai bao bien trong .env bang Hermes.
+                Changing an endpoint or identity clears old credentials,
+                including headers and key_cmd. Enter a new key_env afterward.
+                Do not enter API keys here; use Hermes to set variables in .env.
               </p>
             </section>
             <section>
-              <h2>Model chinh & fallback co thu tu</h2>
+              <h2>Primary model & ordered fallbacks</h2>
               <div className="inline">
                 <label className="field grow">
-                  Chon route
+                  Select route
                   <select
-                    aria-label="Chon route"
+                    aria-label="Select route"
                     value={route}
                     onChange={(e) => setRoute(e.target.value)}
                   >
@@ -570,14 +579,14 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                   </select>
                 </label>
                 <Field
-                  label="Model ID thu cong"
+                  label="Model ID"
                   value={model}
                   onChange={setModel}
                 />
                 <button
                   onClick={() => {
                     if (!model.trim()) {
-                      setError("Nhap model ID.");
+                      setError("Enter a model ID.");
                       return;
                     }
                     const r = routeFor(draft, route, model);
@@ -586,12 +595,12 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                     change({ ...draft, model: primary });
                   }}
                 >
-                  Dat model chinh
+                  Set primary model
                 </button>
                 <button
                   onClick={() => {
                     if (!model.trim()) {
-                      setError("Nhap model ID.");
+                      setError("Enter a model ID.");
                       return;
                     }
                     change({
@@ -603,15 +612,15 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                     });
                   }}
                 >
-                  Them fallback
+                  Add fallback
                 </button>
               </div>
               <article>
-                <h3>Chinh</h3>
+                <h3>Primary</h3>
                 {typeof draft.model === "string" ? (
                   <>
                     <Field
-                      label="Model chinh (chuoi / sentinel rong)"
+                      label="Primary model (string / empty sentinel)"
                       value={draft.model}
                       onChange={(s) => change({ ...draft, model: s })}
                     />
@@ -623,12 +632,12 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                         })
                       }
                     >
-                      Sua route chi tiet
+                      Edit route details
                     </button>
                   </>
                 ) : (
                   <RouteFields
-                    prefix="Chinh"
+                    prefix="Primary"
                     value={draft.model}
                     model
                     onChange={(v) => change({ ...draft, model: v })}
@@ -642,7 +651,7 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                     <div>
                       <button
                         disabled={!i}
-                        aria-label={`Len fallback ${i + 1}`}
+                        aria-label={`Move fallback ${i + 1} up`}
                         onClick={() => {
                           const a = [...draft.fallback_providers];
                           [a[i - 1], a[i]] = [a[i], a[i - 1]];
@@ -653,7 +662,7 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                       </button>
                       <button
                         disabled={i === draft.fallback_providers.length - 1}
-                        aria-label={`Xuong fallback ${i + 1}`}
+                        aria-label={`Move fallback ${i + 1} down`}
                         onClick={() => {
                           const a = [...draft.fallback_providers];
                           [a[i + 1], a[i]] = [a[i], a[i + 1]];
@@ -673,7 +682,7 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                           })
                         }
                       >
-                        Xoa fallback {i + 1}
+                        Remove fallback {i + 1}
                       </button>
                     </div>
                   </div>
@@ -694,23 +703,24 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
               ))}
             </section>
             <section>
-              <h2>JSON nang cao · bao toan truong la</h2>
+              <h2>Advanced JSON · preserves unknown fields</h2>
               <p className="hint">
-                Credentials bi an, khong hien/log. Giu placeholder de bao toan
-                khi khong doi route. Doi route phai xoa placeholder cu va khai
-                bao key_env moi. JSON chi bao gom cac muc quan ly.
+                Credentials are hidden and are never displayed or logged. Keep
+                placeholders to preserve them on unchanged routes. When changing
+                a route, remove old placeholders and set a new key_env. JSON
+                contains only managed settings.
               </p>
               <button
                 onClick={() =>
                   setAdvanced(JSON.stringify(redact(draft), null, 2))
                 }
               >
-                Mo JSON an bi mat
+                Open redacted JSON
               </button>
               {advanced !== null && (
                 <>
                   <textarea
-                    aria-label="JSON nang cao"
+                    aria-label="Advanced JSON"
                     value={advanced}
                     spellCheck={false}
                     onChange={(e) => setAdvanced(e.target.value)}
@@ -722,7 +732,7 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                         try {
                           v = JSON.parse(advanced);
                         } catch {
-                          throw new Error("JSON khong hop le.");
+                          throw new Error("Invalid JSON.");
                         }
                         const restored = restoreSecrets(v, draft);
                         const keys = Object.keys(restored);
@@ -737,28 +747,29 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                               ].includes(k),
                           )
                         )
-                          throw new Error("JSON co muc ngoai pham vi.");
+                          throw new Error("JSON contains settings outside the managed scope.");
                         validate(restored);
                         change(restored);
                         setAdvanced(null);
                       } catch (e) {
                         setError(
-                          e instanceof Error ? e.message : "JSON khong hop le.",
+                          e instanceof Error ? e.message : "Invalid JSON.",
                         );
                       }
                     }}
                   >
-                    Ap dung JSON vao ban nhap
+                    Apply JSON to draft
                   </button>
                 </>
               )}
             </section>
+            </fieldset>
           </main>
         </div>
       )}
       {results.length > 0 && (
         <section>
-          <h2>Ket qua tung tep</h2>
+          <h2>Results by file</h2>
           <ul className="results">
             {results.map((r) => (
               <li key={r.path}>
@@ -775,17 +786,17 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
           <section
             role="dialog"
             aria-modal="true"
-            aria-label="Xac nhan thao tac"
+            aria-label="Confirm action"
           >
             <h2>
               {confirm === "import"
-                ? "Thay the ban quan ly?"
-                : "Ap dung cho tat ca profiles?"}
+                ? "Replace saved configuration?"
+                : "Apply to all profiles?"}
             </h2>
             <p>
               {confirm === "import"
-                ? "Ban mong muon hien tai cua profile nay se duoc thay bang config Hermes dang co. Chi kho CCSW thay doi; khong ghi Hermes."
-                : "THAY THE provider/model/fallback trong ban quan ly cua cac profile khac. Khong sao chep bat ky credentials, headers, key_env, key_cmd hay ${VAR}. Can cau hinh tham chieu key rieng o moi dich. Khong sao chep .env/auth.json. Hermes chua thay doi cho den khi dong bo."}
+                ? "Replace this profile's saved configuration with its current Hermes configuration. Only the CCSW store changes; Hermes is not modified."
+                : "REPLACE provider, model and fallback settings in other profiles' saved configurations. Credentials, headers, key_env, key_cmd and embedded ${VAR} strings are not copied. Pure environment-variable endpoint references are preserved. Configure credential references separately for each target. .env and auth.json are never copied. Hermes is not modified until you sync."}
             </p>
             <ul>
               {(confirm === "import"
@@ -797,7 +808,7 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                 </li>
               ))}
             </ul>
-            <button onClick={() => setConfirm(null)}>Huy</button>
+            <button onClick={() => setConfirm(null)}>Cancel</button>
             <button
               className="danger"
               onClick={() =>
@@ -809,18 +820,18 @@ export default function App({ bridge: injected }: { bridge?: Bridge } = {}) {
                   }
                   loadDraft();
                   setConfirm(null);
-                  setNotice("Da cap nhat kho CCSW. Chua ghi Hermes.");
+                  setNotice("CCSW store updated. Hermes has not been modified.");
                 })
               }
             >
-              Xac nhan thay the
+              Confirm replacement
             </button>
           </section>
         </div>
       )}
       <footer>
-        CCSW Tuan V1 · com.tuan.ccsw-hermes-v1 · MIT · Du lieu va backup chi luu
-        tren may nay. Khong co telemetry, proxy hay dang nhap OAuth.
+        CCSW Tuan V1 · com.tuan.ccsw-hermes-v1 · MIT · Data and backups stay
+        on this machine. No telemetry, proxy or OAuth sign-in.
       </footer>
     </div>
   );
