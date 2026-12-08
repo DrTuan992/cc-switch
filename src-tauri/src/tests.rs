@@ -15,6 +15,22 @@ fn post_persist_failure_restores_current_target() {
  assert_eq!(read_config(Path::new(&p.path)).unwrap(),before);
  assert_eq!(results[0].status,"failed (rolled-back; check backup)");
 }
+#[test]
+fn restore_replaces_invalid_managed_shape_preserving_other_settings() {
+ let (_d,r)=fixture();let path=r.join("config.yaml");
+ fs::write(&path,"model: 42\nproviders: []\nmemory: {enabled: false}\n").unwrap();
+ let p=discover_root(&r).unwrap().profiles.into_iter().find(|p|p.name=="default").unwrap();
+ let edit=Edit{path:p.path,before:p.text,after:"model: restored\nproviders: {}\nmemory: {enabled: false}\n".into()};
+ assert_eq!(commit_changes(&r,&[edit]).unwrap()[0].status,"written");
+}
+#[test]
+fn oversized_write_is_rejected_before_replacing_readable_store() {
+ let d=TempDir::new().unwrap();let p=d.path().join("desired.json");
+ atomic_write(&p,b"original").unwrap();
+ let data=vec![b'x';4*1024*1024+1];
+ assert!(atomic_write(&p,&data).is_err());
+ assert_eq!(read_config(&p).unwrap().as_deref(),Some("original"));
+}
 #[test] fn native_shape_validation_matches_renderer(){for s in ["model: {}\nproviders: {a: {key_env: 42}}","fallback_providers: [{provider: nous}]","custom_providers: [{name: x}]","model: {provider: []}"]{assert!(parse_yaml(s).is_err());}}
 #[test] fn later_io_failure_rolls_back_prior_write_and_keeps_backup(){let (_d,r)=fixture();let found=discover_root(&r).unwrap();let p=found.profiles.iter().find(|p|p.name=="default").unwrap();let other=found.profiles.iter().find(|p|p.name=="coder").unwrap();let before=p.text.clone();let edits=vec![Edit{path:p.path.clone(),before:before.clone(),after:"model: next\nmemory: {enabled: false}".into()},Edit{path:other.path.clone(),before:None,after:"model: another".into()}];let mut count=0;let results=commit_changes_with(&r,&edits,|path,data|{count+=1;if count==2{Err(IO_ERROR.into())}else{atomic_write(path,data)}}).unwrap();assert_eq!(results[0].status,"rolled-back");assert!(results[1].status.starts_with("failed"));assert_eq!(read_config(Path::new(&p.path)).unwrap(),before);assert!(Path::new(results[0].backup.as_ref().unwrap()).exists());assert!(!Path::new(&other.path).exists());}
 #[test] fn sync_never_changes_auth_env_or_memory_files(){let (_d,r)=fixture();for name in ["auth.json",".env","SOUL.md"]{fs::write(r.join(name),"private-value").unwrap();}let p=discover_root(&r).unwrap().profiles.into_iter().find(|p|p.name=="default").unwrap();let e=Edit{path:p.path,before:p.text,after:"model: changed\nmemory: {enabled: false}\nproviders: {}\nfallback_providers: []".into()};commit_changes(&r,&[e]).unwrap();for name in ["auth.json",".env","SOUL.md"]{assert_eq!(fs::read_to_string(r.join(name)).unwrap(),"private-value");}}
