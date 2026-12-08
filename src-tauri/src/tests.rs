@@ -15,7 +15,22 @@ fn fixture() -> (TempDir, PathBuf) {
 #[test] fn refuse_traversal_and_prefix_siblings(){let (_d,r)=fixture();assert!(resolve_root(&r.join("../hermes")).is_err());let sibling=r.with_file_name("hermes-other");fs::create_dir(&sibling).unwrap();fs::write(sibling.join("config.yaml"),"model: private").unwrap();let e=Edit{path:path_string(&sibling.join("config.yaml")),before:Some("model: private".into()),after:"model: next".into()};assert!(commit_changes(&r,&[e]).is_err());}
 #[test] fn yaml_rejects_duplicate_multi_document_and_unsafe_shapes_without_secret_errors(){for s in ["model: 42\nsecret: sensitive","model: first\nmodel: sensitive","model: x\n---\nmodel: sensitive","providers: []\nsecret: sensitive","fallback_providers: [sensitive]"]{let error=parse_yaml(s).unwrap_err();assert!(!error.contains("sensitive"));}}
 #[cfg(windows)]
-#[test] fn junction_escape_is_rejected(){use std::process::Command;let (_d,r)=fixture();let outside=r.with_file_name("outside");fs::create_dir(&outside).unwrap();fs::write(outside.join("config.yaml"),"model: secret").unwrap();let link=r.join("profiles/linked");let ok=Command::new("cmd").args(["/C","mklink","/J"]).arg(&link).arg(&outside).output().unwrap();assert!(ok.status.success());assert!(discover_root(&r).is_err());}
+#[test] fn junction_escape_is_rejected(){
+ // The rejection logic (no_links on discover/resolve) is what this test
+ // checks; junction CREATION itself is an environment capability. `cmd
+ // mklink /J` failed on one CI runner image, so fall back to PowerShell's
+ // New-Item -ItemType Junction (no admin needed) and only skip — with
+ // diagnostics — when neither creator is available.
+ use std::process::Command;let (_d,r)=fixture();let outside=r.with_file_name("outside");fs::create_dir(&outside).unwrap();fs::write(outside.join("config.yaml"),"model: secret").unwrap();let link=r.join("profiles/linked");
+ let mk=Command::new("cmd").args(["/C","mklink","/J"]).arg(&link).arg(&outside).output().unwrap();
+ let created=if mk.status.success(){true}else{
+  let ps=format!("New-Item -ItemType Junction -Path '{}' -Value '{}' -ErrorAction Stop | Out-Null",link.display(),outside.display());
+  let p=Command::new("powershell").args(["-NoProfile","-NonInteractive","-Command",&ps]).output().unwrap();
+  p.status.success()
+ };
+ if !created{eprintln!("junction creation unavailable on this runner; skipping escape test. mklink status={:?} stdout={:?} stderr={:?}",mk.status,String::from_utf8_lossy(&mk.stdout),String::from_utf8_lossy(&mk.stderr));return;}
+ assert!(discover_root(&r).is_err());
+}
 #[cfg(unix)]
 #[test] fn config_symlink_is_rejected(){use std::os::unix::fs::symlink;let (_d,r)=fixture();fs::remove_dir_all(r.join("profiles")).unwrap();let p=r.join("config.yaml");fs::rename(&p,r.join("original")).unwrap();symlink(r.join("original"),&p).unwrap();assert!(discover_root(&r).is_err());}
 #[test] fn lone_env_state_or_soul_never_qualifies_but_yaml_anchors_do(){let d=TempDir::new().unwrap();let r=d.path().join("proj");fs::create_dir(&r).unwrap();
