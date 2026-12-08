@@ -19,7 +19,8 @@ user configuration is changed by installation/build/tests.
 
 ## Routing and credentials
 
-Saved provider cards become explicit `provider: custom` entries with that card's
+Native/OAuth provider cards preserve their canonical Hermes provider ID.
+Explicit custom provider cards become `provider: custom` entries with that card's
 `base_url`, first/default model and `api_mode`. `key_env` is preferred; otherwise
 its stored `api_key` is retained without rendering it. This avoids routing a
 custom endpoint through a different native provider's credentials. Choose the
