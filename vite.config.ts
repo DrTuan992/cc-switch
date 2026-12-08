@@ -1,38 +1,11 @@
-import path from "node:path";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
-import { codeInspectorPlugin } from "code-inspector-plugin";
-
-export default defineConfig(({ command }) => ({
-  root: "src",
-  plugins: [
-    command === "serve" &&
-      codeInspectorPlugin({
-        bundler: "vite",
-      }),
-    react(),
-  ].filter(Boolean),
-  base: "./",
-  build: {
-    outDir: "../dist",
-    emptyOutDir: true,
-    rollupOptions: {
-      // 托盘面板是单独的入口，不加载主界面
-      input: {
-        main: path.resolve(__dirname, "src/index.html"),
-        "tray-panel": path.resolve(__dirname, "src/tray-panel.html"),
-      },
-    },
-  },
-  server: {
-    port: 3000,
-    strictPort: true,
-  },
-  resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-    },
-  },
+export default defineConfig({
+  plugins: [react()],
   clearScreen: false,
-  envPrefix: ["VITE_", "TAURI_"],
-}));
+  server: { strictPort: true, port: 3000 },
+  test: {
+    include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
+    environment: "node",
+  },
+});

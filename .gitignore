@@ -7,25 +7,10 @@ release/
 .env.local
 *.tsbuildinfo
 .npmrc
-CLAUDE.md
-AGENTS.md
-GEMINI.md
-/.claude
-/.codex
-/.gemini
-/.cc-switch
+nul
 /.idea
 /.vscode
 vitest-report.json
-nul
-
-# Flatpak build artifacts
-flatpak/cc-switch.deb
-flatpak-build/
-flatpak-repo/
 .worktrees/
-.spec-workflow/
-copilot-api
 .history
-CODEBUDDY.md
-mainWindow.js
+

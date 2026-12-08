@@ -1,0 +1,164 @@
+import { it, expect } from "vitest";
+import {
+  Manager,
+  type Bridge,
+  type Discovery,
+  type Store,
+  type Edit,
+} from "../src/manager";
+import { extract } from "../src/domain";
+class TestBridge implements Bridge {
+  store: Store = { version: 1, root: "", snapshots: {} };
+  writes = 0;
+  live: Discovery = {
+    root: "C:/isolated",
+    profiles: [
+      {
+        name: "default",
+        path: "C:/isolated/config.yaml",
+        text: "model: first\nmemory: {enabled: false}\n",
+      },
+      {
+        name: "coder",
+        path: "C:/isolated/profiles/coder/config.yaml",
+        text: "model: second\ntools: {safe: true}\n",
+      },
+    ],
+  };
+  async hints() {
+    return ["C:/isolated"];
+  }
+  async loadStore() {
+    return structuredClone(this.store);
+  }
+  async saveStore(s: Store) {
+    this.store = structuredClone(s);
+  }
+  async discover() {
+    return structuredClone(this.live);
+  }
+  async commit(root: string, edits: Edit[]) {
+    expect(root).toBe(this.live.root);
+    this.writes++;
+    for (const e of edits) {
+      const p = this.live.profiles.find((p) => p.path === e.path)!;
+      expect(p.text).toBe(e.before);
+      p.text = e.after;
+    }
+    return edits.map((e) => ({
+      path: e.path,
+      status: "written",
+      backup: e.path + ".bak",
+    }));
+  }
+}
+it("bootstraps canonical snapshots without live writes and retains them across restarts", async () => {
+  const b = new TestBridge();
+  let m = new Manager(b);
+  await m.open("C:/isolated");
+  expect(b.writes).toBe(0);
+  expect(m.store.snapshots["C:/isolated/config.yaml"].model).toBe("first");
+  b.live.profiles[0].text = "model: reset\nmemory: {enabled: true}\n";
+  m = new Manager(b);
+  await m.open("C:/isolated");
+  expect(m.store.snapshots["C:/isolated/config.yaml"].model).toBe("first");
+  expect(m.status(m.profiles[0])).toBe("drift");
+  await m.sync("all");
+  expect(b.live.profiles[0].text).toContain("first");
+  expect(b.live.profiles[1].text).toContain("second");
+  expect(b.live.profiles[0].text).toContain("enabled: true");
+  const count = b.writes;
+  await m.sync("all");
+  expect(b.writes).toBe(count);
+});
+it("saves native dict edit/removal independently, then restores individual only", async () => {
+  const b = new TestBridge();
+  const m = new Manager(b);
+  await m.open("C:/isolated");
+  const p = m.profiles[0];
+  await m.save(
+    p.path,
+    extract({ providers: { "openai-codex": { unknown: 4 } }, model: "new" }),
+  );
+  expect(b.writes).toBe(0);
+  await m.sync(p.path);
+  expect(b.live.profiles[0].text).toContain("openai-codex");
+  expect(b.live.profiles[1].text).toContain("second");
+  await m.save(p.path, extract({ providers: {}, model: "new" }));
+  await m.sync(p.path);
+  expect(b.live.profiles[0].text).not.toContain("openai-codex");
+});
+it("prevalidates final malformed target before any write", async () => {
+  const b = new TestBridge();
+  const m = new Manager(b);
+  await m.open("C:/isolated");
+  b.live.profiles[1].text = "secret: [bad";
+  await expect(m.sync("all")).rejects.toThrow();
+  expect(b.writes).toBe(0);
+});
+it("source to all is explicit and strips all credential forms and references", async () => {
+  const b = new TestBridge();
+  const m = new Manager(b);
+  await m.open("C:/isolated");
+  await m.save(
+    m.profiles[0].path,
+    extract({
+      providers: {
+        mine: {
+          api_key: "private",
+          key_env: "MINE",
+          key_cmd: "cmd",
+          extra_headers: { Authorization: "secret" },
+          url: "${SECRET}",
+        },
+      },
+      model: {
+        provider: "custom",
+        default: "x",
+        base_url: "https://x",
+        api_key: "private",
+      },
+    }),
+  );
+  await m.propagate(m.profiles[0].path);
+  const other = JSON.stringify(m.store.snapshots[m.profiles[1].path]);
+  for (const s of ["private", "MINE", "SECRET", "cmd", "Authorization"])
+    expect(other).not.toContain(s);
+  expect(b.writes).toBe(0);
+});
+it("source propagation removes env references nested in arrays", async () => {
+  const b = new TestBridge();
+  const m = new Manager(b);
+  await m.open("C:/isolated");
+  await m.save(
+    m.profiles[0].path,
+    extract({
+      providers: {
+        mine: { options: ["${PRIVATE}", { url: "${PRIVATE}", ok: true }] },
+      },
+    }),
+  );
+  await m.propagate(m.profiles[0].path);
+  expect(JSON.stringify(m.store.snapshots[m.profiles[1].path])).not.toContain(
+    "PRIVATE",
+  );
+});
+it("canonical keys include full path not just profile name; malformed source never replaces saved data", async () => {
+  const b = new TestBridge();
+  const m = new Manager(b);
+  await m.open("C:/isolated");
+  const old = structuredClone(m.store);
+  b.live = {
+    root: "D:/other",
+    profiles: [
+      { name: "default", path: "D:/other/config.yaml", text: "model: other" },
+    ],
+  };
+  await m.open("D:/other");
+  expect(Object.keys(m.store.snapshots)).toHaveLength(3);
+  b.live.profiles[0].text = "model: 42";
+  await expect(m.importLive("D:/other/config.yaml")).rejects.toThrow();
+  expect(m.store.snapshots["C:/isolated/config.yaml"]).toEqual(
+    old.snapshots["C:/isolated/config.yaml"],
+  );
+});
