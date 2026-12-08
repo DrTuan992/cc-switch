@@ -24,7 +24,7 @@ export function parseConfig(text: string): Obj {
     if (!object(v)) throw 0;
     return v;
   } catch {
-    throw new Error("Cau hinh YAML khong hop le; khong ghi tep.");
+    throw new Error("Invalid YAML configuration; no files were written.");
   }
 }
 export function extract(config: Obj): Desired {
@@ -51,14 +51,24 @@ export function merge(live: Obj, desired: Desired): Obj {
   for (const key of managedKeys) delete out[key];
   return { ...out, ...structuredClone(desired) };
 }
-const hidden = "[CCSW: secret giu nguyen]";
+const hidden = "[CCSW: secret preserved]";
 export const sensitive = (key: string) =>
   /api.?key|key_env|key_cmd|token|secret|password|authorization|headers|credential/i.test(
     key,
   );
+function hasCredentialQuery(v: unknown): boolean {
+  if (typeof v !== "string") return false;
+  // Inspect queries without requiring a valid URL: old snapshots and env-based
+  // endpoints must not expose credentials just because URL parsing would fail.
+  const beforeFragment = v.split("#", 1)[0];
+  const queryStart = beforeFragment.indexOf("?");
+  return queryStart >= 0 && Array.from(
+    new URLSearchParams(beforeFragment.slice(queryStart + 1)).keys(),
+  ).some(sensitive);
+}
 export function validate(d: Desired): void {
   const bad = () => {
-    throw new Error("Cau truc provider/model khong hop le; khong ghi tep.");
+    throw new Error("Invalid provider/model structure; no files were written.");
   };
   if (
     !object(d) ||
@@ -92,7 +102,11 @@ export function validate(d: Desired): void {
       "provider",
       "model",
       "default",
+      "default_model",
+      "api",
+      "url",
       "base_url",
+      "transport",
       "api_mode",
       "key_env",
       "api_key",
@@ -118,6 +132,7 @@ export function validate(d: Desired): void {
   for (const p of d.custom_providers) if (!p.name || !p.base_url) bad();
   for (const p of d.fallback_providers) if (!p.provider || !p.model) bad();
   const scan = (v: any): void => {
+    if (hasCredentialQuery(v)) bad();
     if (object(v) || Array.isArray(v))
       for (const [k, x] of Object.entries(v)) {
         if (["__proto__", "constructor", "prototype"].includes(k)) bad();
@@ -167,7 +182,7 @@ export function routeFor(d: Desired, id: string, model: string): Obj {
     p = d.providers[key];
     if (!p || !(p.api || p.base_url || p.url)) return { provider: key, model };
   } else p = d.custom_providers[Number(id.slice(7))];
-  if (!p) throw new Error("Provider khong ton tai.");
+  if (!p) throw new Error("Provider does not exist.");
   const route = structuredClone(p);
   for (const k of [
     "name",
@@ -184,6 +199,7 @@ export function routeFor(d: Desired, id: string, model: string): Obj {
   return { ...route, provider: "custom", model };
 }
 export function redact(v: any): any {
+  if (hasCredentialQuery(v)) return hidden;
   if (Array.isArray(v)) return v.map(redact);
   if (object(v))
     return Object.fromEntries(
@@ -195,7 +211,7 @@ export function restoreSecrets(next: any, old: any, changed = false): any {
   if (next === hidden) {
     if (changed || old === undefined)
       throw new Error(
-        "Duong dan da doi: xoa truong bi an va nhap key_env moi.",
+        "Route changed: remove hidden fields and enter a new key_env.",
       );
     return structuredClone(old);
   }
@@ -216,7 +232,7 @@ export function restoreSecrets(next: any, old: any, changed = false): any {
           old?.[k] !== undefined &&
           JSON.stringify(x) === JSON.stringify(old[k])
         )
-          throw new Error("Khong tai su dung credentials cu khi doi route.");
+          throw new Error("Do not reuse old credentials when changing a route.");
         return [k, restoreSecrets(x, old?.[k], moved)];
       }),
     );

@@ -52,6 +52,18 @@ class TestBridge implements Bridge {
     }));
   }
 }
+it("reports profile states and validation errors in English", async () => {
+  const b = new TestBridge();
+  const m = new Manager(b);
+  expect(m.status(b.live.profiles[0])).toBe("not imported");
+  await m.open("C:/isolated");
+  expect(m.status(m.profiles[0])).toBe("in sync");
+  expect(m.status({ ...m.profiles[0], text: "x: [bad" })).toBe("invalid YAML");
+  await expect(m.save("outside", extract({}))).rejects.toThrow("Profile is not in the selected root.");
+  b.live.root = "D:/changed";
+  await expect(m.refresh()).rejects.toThrow("Root has changed; select it again.");
+  expect(b.writes).toBe(0);
+});
 it("bootstraps canonical snapshots without live writes and retains them across restarts", async () => {
   const b = new TestBridge();
   let m = new Manager(b);
@@ -94,6 +106,23 @@ it("prevalidates final malformed target before any write", async () => {
   await m.open("C:/isolated");
   b.live.profiles[1].text = "secret: [bad";
   await expect(m.sync("all")).rejects.toThrow();
+  expect(b.writes).toBe(0);
+});
+it("refuses propagation of a stale credential-query snapshot without changing source or targets", async () => {
+  const b = new TestBridge();
+  const m = new Manager(b);
+  await m.open("C:/isolated");
+  // Simulate an already loaded snapshot created by an older permissive version.
+  m.store.snapshots[m.profiles[0].path] = extract({ providers: { mine: {
+    base_url: "https://proxy.example/v1?api_key=sk-private",
+  } } });
+  const before = structuredClone(m.store);
+  const persisted = structuredClone(b.store);
+  await expect(m.propagate(m.profiles[0].path)).rejects.toThrow(
+    "Invalid provider/model structure; no files were written.",
+  );
+  expect(m.store).toEqual(before);
+  expect(b.store).toEqual(persisted);
   expect(b.writes).toBe(0);
 });
 it("source to all is explicit and strips all credential forms, keeping pure env references", async () => {

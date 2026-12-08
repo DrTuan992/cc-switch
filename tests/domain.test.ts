@@ -12,6 +12,73 @@ import {
   removeNative,
 } from "../src/domain";
 describe("validation and safe editing", () => {
+  it("rejects credential-bearing URL queries without revealing their values", () => {
+    for (const key of ["api_key", "API-KEY", "access_token", "secret", "password", "Authorization", "credential", "key_env", "key_cmd", "headers", "%61pi_key"]) {
+      for (const field of ["api", "url", "base_url"]) {
+        const d = extract({ providers: { mine: {
+          api: "https://safe.example/v1",
+          [field]: `https://proxy.example/v1?${key}=sk-private`,
+        } } });
+        expect(() => validate(d)).toThrow("Invalid provider/model structure; no files were written.");
+      }
+    }
+    expect(() => validate(extract({ providers: { mine: {
+      base_url: "https://proxy.example/${MODEL}?token=sk-private",
+    } } }))).toThrow();
+    for (const endpoint of ["${BASE_URL}", "${env:BASE_URL}", "https://proxy.example/v1?version=2026&region=us"]) {
+      expect(() => validate(extract({ providers: { mine: { base_url: endpoint } } }))).not.toThrow();
+    }
+  });
+  it("masks credential query URLs in existing invalid snapshots without mutating them", () => {
+    const endpoint = "https://proxy.example/v1?%61pi_key=sk-private&version=1";
+    const old = extract({ providers: { mine: {
+      api: endpoint, url: endpoint, base_url: endpoint,
+      options: [{ endpoint }],
+      reference: "${env:BASE_URL}",
+      safe: "https://proxy.example/v1?version=1",
+    } } });
+    const before = structuredClone(old);
+    const view = redact(old);
+    expect(JSON.stringify(view)).not.toContain("sk-private");
+    expect(view.providers.mine.api).toBe("[CCSW: secret preserved]");
+    expect(view.providers.mine.url).toBe("[CCSW: secret preserved]");
+    expect(view.providers.mine.base_url).toBe("[CCSW: secret preserved]");
+    expect(view.providers.mine.options[0].endpoint).toBe("[CCSW: secret preserved]");
+    expect(view.providers.mine.reference).toBe("${env:BASE_URL}");
+    expect(view.providers.mine.safe).toBe(before.providers.mine.safe);
+    expect(old).toEqual(before);
+  });
+  it("masks credential queries even when an old endpoint URL is malformed", () => {
+    for (const endpoint of ["https://?token=sk-private", "not-a-url?password=sk-private", "${BASE_URL}?api_key=sk-private"]) {
+      expect(redact({ base_url: endpoint }).base_url).toBe("[CCSW: secret preserved]");
+      expect(() => validate(extract({ providers: { mine: { base_url: endpoint } } }))).toThrow();
+    }
+  });
+  it("requires Rust-compatible string types for all routing aliases", () => {
+    for (const field of ["api", "url", "transport", "default_model"]) {
+      for (const value of [null, false, 42, [], {}]) {
+        const route = { name: "proxy", provider: "custom", model: "m", base_url: "https://safe.example/v1", [field]: value };
+        for (const config of [
+          { providers: { mine: route } },
+          { custom_providers: [route] },
+          { fallback_providers: [route] },
+          { model: route },
+        ]) expect(() => validate(extract(config))).toThrow("Invalid provider/model structure; no files were written.");
+      }
+      const value = ["api", "url"].includes(field) ? "https://safe.example/v1" : "value";
+      expect(() => validate(extract({ providers: { mine: { [field]: value } } }))).not.toThrow();
+    }
+  });
+  it("reports safe English errors for invalid configuration and changed routes", () => {
+    expect(() => parseConfig("x: [secret-value")).toThrow("Invalid YAML configuration; no files were written.");
+    expect(() => validate(extract({ providers: [] }))).toThrow("Invalid provider/model structure; no files were written.");
+    expect(() => routeFor(extract({}), "custom:9", "m")).toThrow("Provider does not exist.");
+    const old = { base_url: "https://old", api_key: "private" };
+    expect(() => restoreSecrets({ ...redact(old), base_url: "https://new" }, old))
+      .toThrow("Route changed: remove hidden fields and enter a new key_env.");
+    expect(() => restoreSecrets({ ...old, base_url: "https://new" }, old))
+      .toThrow("Do not reuse old credentials when changing a route.");
+  });
   it("rejects unsafe shapes without echoing YAML or secrets", () => {
     expect(() => validate(extract({ model: "" }))).not.toThrow();
     for (const text of [
