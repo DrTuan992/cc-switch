@@ -5,6 +5,16 @@ fn fixture() -> (TempDir, PathBuf) {
  let p=r.join("profiles/coder");fs::create_dir_all(&p).unwrap();fs::write(p.join("SOUL.md"),"identity").unwrap();fs::write(p.join("profile.yaml"),"").unwrap();
  fs::create_dir_all(r.join("profiles/logs-only")).unwrap();(d,r)
 }
+#[test]
+fn post_persist_failure_restores_current_target() {
+ let (_d,r)=fixture();
+ let p=discover_root(&r).unwrap().profiles.into_iter().find(|p|p.name=="default").unwrap();
+ let before=p.text.clone();
+ let edit=Edit{path:p.path.clone(),before:before.clone(),after:"model: next\nmemory: {enabled: false}\n".into()};
+ let results=commit_changes_with(&r,&[edit],|path,data|{atomic_write(path,data)?;Err(IO_ERROR.into())}).unwrap();
+ assert_eq!(read_config(Path::new(&p.path)).unwrap(),before);
+ assert_eq!(results[0].status,"failed (rolled-back; check backup)");
+}
 #[test] fn native_shape_validation_matches_renderer(){for s in ["model: {}\nproviders: {a: {key_env: 42}}","fallback_providers: [{provider: nous}]","custom_providers: [{name: x}]","model: {provider: []}"]{assert!(parse_yaml(s).is_err());}}
 #[test] fn later_io_failure_rolls_back_prior_write_and_keeps_backup(){let (_d,r)=fixture();let found=discover_root(&r).unwrap();let p=found.profiles.iter().find(|p|p.name=="default").unwrap();let other=found.profiles.iter().find(|p|p.name=="coder").unwrap();let before=p.text.clone();let edits=vec![Edit{path:p.path.clone(),before:before.clone(),after:"model: next\nmemory: {enabled: false}".into()},Edit{path:other.path.clone(),before:None,after:"model: another".into()}];let mut count=0;let results=commit_changes_with(&r,&edits,|path,data|{count+=1;if count==2{Err(IO_ERROR.into())}else{atomic_write(path,data)}}).unwrap();assert_eq!(results[0].status,"rolled-back");assert!(results[1].status.starts_with("failed"));assert_eq!(read_config(Path::new(&p.path)).unwrap(),before);assert!(Path::new(results[0].backup.as_ref().unwrap()).exists());assert!(!Path::new(&other.path).exists());}
 #[test] fn sync_never_changes_auth_env_or_memory_files(){let (_d,r)=fixture();for name in ["auth.json",".env","SOUL.md"]{fs::write(r.join(name),"private-value").unwrap();}let p=discover_root(&r).unwrap().profiles.into_iter().find(|p|p.name=="default").unwrap();let e=Edit{path:p.path,before:p.text,after:"model: changed\nmemory: {enabled: false}\nproviders: {}\nfallback_providers: []".into()};commit_changes(&r,&[e]).unwrap();for name in ["auth.json",".env","SOUL.md"]{assert_eq!(fs::read_to_string(r.join(name)).unwrap(),"private-value");}}

@@ -9,13 +9,13 @@ use tauri::Manager;
 // one must never let sync create or overwrite config.yaml there.
 const IDENTITY: &[&str]=&["config.yaml", "profile.yaml"];
 const MANAGED: &[&str]=&["providers","custom_providers","model","fallback_providers","fallback_model"];
-const IO_ERROR: &str="Khong the truy cap tep an toan; khong hien noi dung bi mat.";
-const YAML_ERROR: &str="YAML/cau truc khong hop le; khong ghi tep.";
+const IO_ERROR: &str="Cannot safely access the file; secret contents are not displayed.";
+const YAML_ERROR: &str="Invalid YAML or structure; no files were written.";
 type R<T>=Result<T,String>;
 fn io<T>(r:std::io::Result<T>)->R<T>{r.map_err(|_|IO_ERROR.into())}
 fn path_string(p:&Path)->String{p.to_string_lossy().into_owned()}
 fn clean(p:&Path)->R<()> {
- if !p.is_absolute()||p.components().any(|c|matches!(c,Component::ParentDir)) {return Err("Duong dan phai tuyet doi, khong chua traversal.".into());}Ok(())
+ if !p.is_absolute()||p.components().any(|c|matches!(c,Component::ParentDir)) {return Err("The path must be absolute and must not contain parent traversal.".into());}Ok(())
 }
 fn linked(meta:&fs::Metadata)->bool {
  #[cfg(windows)] {use std::os::windows::fs::MetadataExt;meta.file_attributes()&0x400!=0}
@@ -23,7 +23,7 @@ fn linked(meta:&fs::Metadata)->bool {
 }
 fn no_links(p:&Path)->R<()> {
  clean(p)?;
- for a in p.ancestors() {match fs::symlink_metadata(a) {Ok(m)=>if linked(&m){return Err("Tu choi symlink/junction/reparse point.".into());},Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{},Err(_)=>return Err(IO_ERROR.into())}}
+ for a in p.ancestors() {match fs::symlink_metadata(a) {Ok(m)=>if linked(&m){return Err("Symbolic links, junctions and reparse points are not allowed.".into());},Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{},Err(_)=>return Err(IO_ERROR.into())}}
  Ok(())
 }
 fn identity(p:&Path)->bool {IDENTITY.iter().any(|name|fs::symlink_metadata(p.join(name)).map(|m|m.is_file()&&!linked(&m)).unwrap_or(false))}
@@ -38,7 +38,7 @@ struct Profile {name:String,path:String,text:Option<String>}
 struct Discovery {root:String,profiles:Vec<Profile>}
 fn read_config(p:&Path)->R<Option<String>> {
  no_links(p)?;
- match fs::read_to_string(p) {Ok(s)=>{if s.len()>4*1024*1024 {Err("Tep cau hinh qua lon.".into())}else{Ok(Some(s))}},Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(None),Err(_)=>Err(IO_ERROR.into())}
+ match fs::read_to_string(p) {Ok(s)=>{if s.len()>4*1024*1024 {Err("The configuration file is too large.".into())}else{Ok(Some(s))}},Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(None),Err(_)=>Err(IO_ERROR.into())}
 }
 fn discover_root(input:&Path)->R<Discovery> {
  let root=resolve_root(input)?;let mut profiles=Vec::new();
@@ -49,7 +49,7 @@ fn discover_root(input:&Path)->R<Discovery> {
  if io(entry.file_type())?.is_dir()&&identity(&p){let config=p.join("config.yaml");profiles.push(Profile{name:entry.file_name().to_string_lossy().into_owned(),path:path_string(&config),text:read_config(&config)?});}}
  }
  profiles.sort_by(|a,b|a.path.cmp(&b.path));
- if profiles.is_empty(){return Err("Khong tim thay identity Hermes. Chon root da co profile, khong tao root doan.".into());}
+ if profiles.is_empty(){return Err("No Hermes configuration found. Choose an existing Hermes root or profile.".into());}
  Ok(Discovery{root:path_string(&root),profiles})
 }
 fn provider_shape(v:&serde_yaml::Value)->R<()> {
@@ -78,7 +78,7 @@ fn private(p:&Path,dir:bool)->R<()> {
  let user=std::env::var("USERNAME").map_err(|_|IO_ERROR)?;let domain=std::env::var("USERDOMAIN").map_err(|_|IO_ERROR)?;
  let grant=format!("{}\\{}:{}",domain,user,if dir{"(OI)(CI)F"}else{"F"});
  let out=std::process::Command::new("icacls.exe").arg(p).args(["/inheritance:r","/grant:r"]).arg(grant).creation_flags(0x08000000).output().map_err(|_|IO_ERROR)?;
- if !out.status.success(){return Err("Khong the gioi han quyen tep; dung ghi.".into());}
+ if !out.status.success(){return Err("Cannot restrict file permissions; writing stopped.".into());}
  }
  Ok(())
 }
@@ -87,7 +87,7 @@ fn atomic_write(p:&Path,bytes:&[u8])->R<()> {
  let mut tmp=io(tempfile::NamedTempFile::new_in(parent))?;private(tmp.path(),false)?;
  io(tmp.write_all(bytes))?;io(tmp.as_file().sync_all())?;
  no_links(p)?;tmp.persist(p).map_err(|_|IO_ERROR.to_string())?;
- if io(fs::read(p))?!=bytes {return Err("Doc lai tep khong khop; kiem tra backup.".into());}Ok(())
+ if io(fs::read(p))?!=bytes {return Err("File read-back does not match; check the backup.".into());}Ok(())
 }
 #[derive(Clone,Deserialize)]
 struct Edit {path:String,before:Option<String>,after:String}
@@ -103,10 +103,10 @@ where F: FnMut(&Path, &[u8]) -> R<()> {
  // Preflight every target, CAS and schema before writing even a backup.
  for e in edits {
  let p=Path::new(&e.path);no_links(p)?;
- if !p.starts_with(&root)||!allow.contains(&e.path)||!seen.insert(&e.path){return Err("Tep khong nam trong allowlist profile.".into());}
- if read_config(p)?!=e.before {return Err("Cau hinh da thay doi; tai lai truoc khi dong bo.".into());}
+ if !p.starts_with(&root)||!allow.contains(&e.path)||!seen.insert(&e.path){return Err("The file is not in the allowed profile list.".into());}
+ if read_config(p)?!=e.before {return Err("The configuration has changed; reload before syncing.".into());}
  let before=match &e.before{Some(s)=>parse_yaml(s)?,None=>serde_yaml::Value::Mapping(Default::default())};let after=parse_yaml(&e.after)?;
- if unmanaged(before)!=unmanaged(after){return Err("Tu choi thay doi ngoai provider/model/fallback.".into());}
+ if unmanaged(before)!=unmanaged(after){return Err("Changes outside provider, model and fallback settings are not allowed.".into());}
  }
  let mut results:Vec<ApplyResult>=Vec::new();
  // Backups remain private and retained even if a later write is rolled back.
@@ -117,12 +117,12 @@ where F: FnMut(&Path, &[u8]) -> R<()> {
  }
  for (i,e) in edits.iter().enumerate() {
  // Recheck after backup creation. Another Hermes writer is never overwritten.
- let write=read_config(Path::new(&e.path)).and_then(|s|if s==e.before{writer(Path::new(&e.path),e.after.as_bytes())}else{Err("Tep da thay doi sau preflight.".into())});
+ let write=read_config(Path::new(&e.path)).and_then(|s|if s==e.before{writer(Path::new(&e.path),e.after.as_bytes())}else{Err("The file changed after preflight validation.".into())});
  if write.is_err() {
- results[i].status="failed (kiem tra backup)".into();
+ results[i].status="failed (check backup)".into();
  for j in (0..i).rev(){let prior=&edits[j];let p=Path::new(&prior.path);
  let rollback=read_config(p).and_then(|s|if s.as_deref()==Some(prior.after.as_str()){match &prior.before{Some(old)=>atomic_write(p,old.as_bytes()),None=>io(fs::remove_file(p))}}else{Err(IO_ERROR.into())});
- results[j].status=if rollback.is_ok(){"rolled-back"}else{"rollback-failed (kiem tra backup)"}.into();}
+ results[j].status=if rollback.is_ok(){"rolled-back"}else{"rollback-failed (check backup)"}.into();}
  return Ok(results);
  }
  results[i].status="written".into();
@@ -142,17 +142,17 @@ fn discover(root:String,state:tauri::State<Mutex<Safety>>)->R<Discovery>{let fou
 #[tauri::command]
 fn commit(root:String,edits:Vec<Edit>,state:tauri::State<Mutex<Safety>>)->R<Vec<ApplyResult>>{
  let guard=state.lock().map_err(|_|IO_ERROR)?;let p=PathBuf::from(&root);
- if !guard.roots.contains(&p){return Err("Root chua duoc chon ro rang.".into());}commit_changes(&p,&edits)
+ if !guard.roots.contains(&p){return Err("Select a Hermes root explicitly before writing.".into());}commit_changes(&p,&edits)
 }
 fn store_path(app:&tauri::AppHandle)->R<PathBuf>{let dir=app.path().app_data_dir().map_err(|_|IO_ERROR)?;no_links(&dir)?;io(fs::create_dir_all(&dir))?;private(&dir,true)?;Ok(dir.join("desired.json"))}
 #[tauri::command]
-fn load_store(app:tauri::AppHandle,state:tauri::State<Mutex<Safety>>)->R<Value>{let _lock=state.lock().map_err(|_|IO_ERROR)?;let p=store_path(&app)?;match read_config(&p)?{Some(s)=>serde_json::from_str(&s).map_err(|_|"Kho CCSW loi; khong ghi de.".into()),None=>Ok(json!({"version":1,"root":"","snapshots":{}}))}}
+fn load_store(app:tauri::AppHandle,state:tauri::State<Mutex<Safety>>)->R<Value>{let _lock=state.lock().map_err(|_|IO_ERROR)?;let p=store_path(&app)?;match read_config(&p)?{Some(s)=>serde_json::from_str(&s).map_err(|_|"The CCSW store is corrupted; it will not be overwritten.".into()),None=>Ok(json!({"version":1,"root":"","snapshots":{}}))}}
 #[tauri::command]
 fn save_store(app:tauri::AppHandle,store:Value,state:tauri::State<Mutex<Safety>>)->R<()> {
  let _lock=state.lock().map_err(|_|IO_ERROR)?;
- if store.get("version")!=Some(&json!(1))||!store.get("snapshots").is_some_and(Value::is_object){return Err("Kho CCSW khong hop le.".into());}
+ if store.get("version")!=Some(&json!(1))||!store.get("snapshots").is_some_and(Value::is_object){return Err("The CCSW store is invalid.".into());}
  let p=store_path(&app)?;if let Some(old)=read_config(&p)?{let b=p.with_file_name("desired.previous.json");atomic_write(&b,old.as_bytes())?;}
  let bytes=serde_json::to_vec_pretty(&store).map_err(|_|IO_ERROR)?;atomic_write(&p,&bytes)
 }
-pub fn run(){tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app,_,_|{if let Some(w)=app.get_webview_window("main"){let _=w.set_focus();}})).manage(Mutex::new(Safety::default())).invoke_handler(tauri::generate_handler![hints,discover,commit,load_store,save_store]).run(tauri::generate_context!()).expect("CCSW Tuan V1 khong khoi dong duoc");}
+pub fn run(){tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app,_,_|{if let Some(w)=app.get_webview_window("main"){let _=w.set_focus();}})).manage(Mutex::new(Safety::default())).invoke_handler(tauri::generate_handler![hints,discover,commit,load_store,save_store]).run(tauri::generate_context!()).expect("CCSW Tuan V1 could not start");}
 #[cfg(test)] mod tests;
