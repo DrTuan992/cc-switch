@@ -1,0 +1,209 @@
+{
+  "source": "Bundled Hermes catalog snapshot from installed Hermes source; availability and authentication are not checked.",
+  "providers": [
+    {
+      "id": "actual",
+      "name": "Actual Computer"
+    },
+    {
+      "id": "ai-gateway",
+      "name": "Vercel AI Gateway"
+    },
+    {
+      "id": "alibaba",
+      "name": "Qwen Cloud"
+    },
+    {
+      "id": "alibaba-cn",
+      "name": "Alibaba Cloud DashScope (China)"
+    },
+    {
+      "id": "alibaba-coding-plan",
+      "name": "Alibaba Cloud (Coding Plan)"
+    },
+    {
+      "id": "alibaba-coding-plan-cn",
+      "name": "Alibaba Cloud (Coding Plan, China)"
+    },
+    {
+      "id": "alibaba-token-plan",
+      "name": "Alibaba Cloud (Token Plan)"
+    },
+    {
+      "id": "alibaba-token-plan-cn",
+      "name": "Alibaba Cloud (Token Plan, China)"
+    },
+    {
+      "id": "anthropic",
+      "name": "Anthropic"
+    },
+    {
+      "id": "arcee",
+      "name": "Arcee AI"
+    },
+    {
+      "id": "azure-foundry",
+      "name": "Azure Foundry"
+    },
+    {
+      "id": "bedrock",
+      "name": "AWS Bedrock"
+    },
+    {
+      "id": "commandcode",
+      "name": "CommandCode"
+    },
+    {
+      "id": "commandcode-anthropic",
+      "name": "CommandCode (Anthropic)"
+    },
+    {
+      "id": "custom",
+      "name": "custom"
+    },
+    {
+      "id": "deepinfra",
+      "name": "DeepInfra"
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek"
+    },
+    {
+      "id": "fireworks",
+      "name": "Fireworks AI"
+    },
+    {
+      "id": "gemini",
+      "name": "Google AI Studio"
+    },
+    {
+      "id": "gmi",
+      "name": "GMI Cloud"
+    },
+    {
+      "id": "huggingface",
+      "name": "Hugging Face"
+    },
+    {
+      "id": "kilocode",
+      "name": "Kilo Code"
+    },
+    {
+      "id": "kimi-coding",
+      "name": "Kimi / Moonshot"
+    },
+    {
+      "id": "kimi-coding-cn",
+      "name": "Kimi / Moonshot (China)"
+    },
+    {
+      "id": "lmstudio",
+      "name": "LM Studio"
+    },
+    {
+      "id": "meta-ai",
+      "name": "Meta Model API"
+    },
+    {
+      "id": "minimax",
+      "name": "MiniMax"
+    },
+    {
+      "id": "minimax-cn",
+      "name": "MiniMax (China)"
+    },
+    {
+      "id": "minimax-oauth",
+      "name": "MiniMax (OAuth · minimax.io)"
+    },
+    {
+      "id": "nebius-token-factory",
+      "name": "Nebius Token Factory"
+    },
+    {
+      "id": "nous",
+      "name": "Nous Portal"
+    },
+    {
+      "id": "novita",
+      "name": "NovitaAI"
+    },
+    {
+      "id": "nvidia",
+      "name": "NVIDIA NIM"
+    },
+    {
+      "id": "ollama-cloud",
+      "name": "Ollama Cloud"
+    },
+    {
+      "id": "openai-api",
+      "name": "OpenAI API"
+    },
+    {
+      "id": "openai-codex",
+      "name": "OpenAI Codex"
+    },
+    {
+      "id": "opencode-go",
+      "name": "OpenCode Go"
+    },
+    {
+      "id": "opencode-zen",
+      "name": "OpenCode Zen"
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter"
+    },
+    {
+      "id": "qwen-oauth",
+      "name": "Qwen OAuth"
+    },
+    {
+      "id": "router",
+      "name": "Ramp Router"
+    },
+    {
+      "id": "solstice",
+      "name": "Solstice"
+    },
+    {
+      "id": "stepfun",
+      "name": "StepFun Step Plan"
+    },
+    {
+      "id": "tencent-tokenhub",
+      "name": "Tencent TokenHub"
+    },
+    {
+      "id": "tencent-tokenplan",
+      "name": "Tencent TokenPlan"
+    },
+    {
+      "id": "upstage",
+      "name": "Upstage Solar"
+    },
+    {
+      "id": "vertex",
+      "name": "Google Vertex AI"
+    },
+    {
+      "id": "xai",
+      "name": "xAI"
+    },
+    {
+      "id": "xai-oauth",
+      "name": "xAI Grok OAuth (SuperGrok / Premium+)"
+    },
+    {
+      "id": "xiaomi",
+      "name": "Xiaomi MiMo"
+    },
+    {
+      "id": "zai",
+      "name": "Z.AI / GLM"
+    }
+  ]
+}

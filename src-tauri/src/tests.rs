@@ -1,5 +1,20 @@
 use super::*;
 use tempfile::TempDir;
+#[test]
+fn catalog_is_bundled_read_only_and_retains_native_identities() {
+ let (_d,r)=fixture();
+ let before=fs::read(r.join("config.yaml")).unwrap();
+ let data=catalog(path_string(&r)).unwrap();
+ assert!(data["source"].as_str().unwrap().contains("snapshot"));
+ let providers=data["providers"].as_array().unwrap();
+ assert_eq!(providers.len(),51);
+ for id in ["nous","openai-codex","anthropic","openrouter"] {
+  assert!(providers.iter().any(|p|p["id"]==id));
+ }
+ assert_eq!(fs::read(r.join("config.yaml")).unwrap(),before);
+ assert!(!r.join("desired.json").exists());
+}
+
 fn fixture() -> (TempDir, PathBuf) {
  let d=TempDir::new().unwrap();let r=d.path().join("hermes");fs::create_dir(&r).unwrap();fs::write(r.join("config.yaml"),"model: first\nmemory: {enabled: false}\n").unwrap();
  let p=r.join("profiles/coder");fs::create_dir_all(&p).unwrap();fs::write(p.join("SOUL.md"),"identity").unwrap();fs::write(p.join("profile.yaml"),"").unwrap();
