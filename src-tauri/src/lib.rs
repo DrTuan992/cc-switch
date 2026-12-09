@@ -144,6 +144,13 @@ where F: FnMut(&Path, &[u8]) -> R<()> {
 #[derive(Default)]
 struct Safety {roots:BTreeSet<PathBuf>}
 #[tauri::command]
+fn catalog(root:String)->R<Value> {
+ // Bundled data only: never execute or import code from the selected home.
+ // Keep the root argument aligned with IPC without reading it or auth files.
+ let _=root;
+ serde_json::from_str(include_str!("../provider-catalog.json")).map_err(|_|"The bundled provider catalog is invalid.".into())
+}
+#[tauri::command]
 fn hints()->Vec<String> {
  let mut paths=Vec::new();if let Some(p)=std::env::var_os("HERMES_HOME"){paths.push(PathBuf::from(p));}
  if let Some(p)=dirs::data_local_dir(){paths.push(p.join("hermes"));}if let Some(p)=dirs::home_dir(){paths.push(p.join(".hermes"));}
@@ -166,5 +173,5 @@ fn save_store(app:tauri::AppHandle,store:Value,state:tauri::State<Mutex<Safety>>
  let p=store_path(&app)?;if let Some(old)=read_config(&p)?{let b=p.with_file_name("desired.previous.json");atomic_write(&b,old.as_bytes())?;}
  let bytes=serde_json::to_vec_pretty(&store).map_err(|_|IO_ERROR)?;atomic_write(&p,&bytes)
 }
-pub fn run(){tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app,_,_|{if let Some(w)=app.get_webview_window("main"){let _=w.set_focus();}})).manage(Mutex::new(Safety::default())).invoke_handler(tauri::generate_handler![hints,discover,commit,load_store,save_store]).run(tauri::generate_context!()).expect("CCSW Tuan V1 could not start");}
+pub fn run(){tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app,_,_|{if let Some(w)=app.get_webview_window("main"){let _=w.set_focus();}})).manage(Mutex::new(Safety::default())).invoke_handler(tauri::generate_handler![hints,catalog,discover,commit,load_store,save_store]).run(tauri::generate_context!()).expect("CCSW Tuan V1 could not start");}
 #[cfg(test)] mod tests;
