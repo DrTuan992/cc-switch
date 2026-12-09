@@ -7,6 +7,7 @@ export function desktopBridge(): Bridge | null {
     loadStore: () => invoke("load_store"),
     saveStore: (store) => invoke("save_store", { store }),
     discover: (root) => invoke("discover", { root }),
+    catalog: (root) => invoke("catalog", { root }),
     commit: (root, edits) => invoke("commit", { root, edits }),
   };
 }

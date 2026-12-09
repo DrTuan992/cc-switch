@@ -52,6 +52,36 @@ class TestBridge implements Bridge {
     }));
   }
 }
+it("previews exact sync targets and deletions without writes, then rejects stale confirmation", async () => {
+  const b = new TestBridge();
+  b.live.profiles[0].text =
+    "providers: {openai-codex: {}}\ncustom_providers: [{name: proxy, base_url: https://x/v1}]\nmodel: {provider: nous, default: first}\nfallback_providers: [{provider: nous, model: backup}]\nfallback_model: legacy\n";
+  const m = new Manager(b);
+  await m.open("C:/isolated");
+  await m.save(m.profiles[0].path, extract({}));
+  const preview = await m.preview(m.profiles[0].path);
+  expect(preview.targets).toEqual([
+    {
+      path: "C:/isolated/config.yaml",
+      native: 1,
+      custom: 1,
+      fallbacks: 1,
+      primary: 1,
+      legacy: 1,
+      empty: true,
+    },
+  ]);
+  expect(b.writes).toBe(0);
+  b.live.profiles[0].text += "memory: {enabled: false}\n";
+  await expect(m.sync(m.profiles[0].path, preview)).rejects.toThrow(
+    "Sync targets or settings changed. Review a new preview before confirming.",
+  );
+  expect(b.writes).toBe(0);
+  const fresh = await m.preview(m.profiles[0].path);
+  await m.sync(m.profiles[0].path, fresh);
+  expect(b.writes).toBe(1);
+});
+
 it("reports profile states and validation errors in English", async () => {
   const b = new TestBridge();
   const m = new Manager(b);
@@ -59,9 +89,13 @@ it("reports profile states and validation errors in English", async () => {
   await m.open("C:/isolated");
   expect(m.status(m.profiles[0])).toBe("in sync");
   expect(m.status({ ...m.profiles[0], text: "x: [bad" })).toBe("invalid YAML");
-  await expect(m.save("outside", extract({}))).rejects.toThrow("Profile is not in the selected root.");
+  await expect(m.save("outside", extract({}))).rejects.toThrow(
+    "Profile is not in the selected root.",
+  );
   b.live.root = "D:/changed";
-  await expect(m.refresh()).rejects.toThrow("Root has changed; select it again.");
+  await expect(m.refresh()).rejects.toThrow(
+    "Root has changed; select it again.",
+  );
   expect(b.writes).toBe(0);
 });
 it("bootstraps canonical snapshots without live writes and retains them across restarts", async () => {
@@ -113,9 +147,13 @@ it("refuses propagation of a stale credential-query snapshot without changing so
   const m = new Manager(b);
   await m.open("C:/isolated");
   // Simulate an already loaded snapshot created by an older permissive version.
-  m.store.snapshots[m.profiles[0].path] = extract({ providers: { mine: {
-    base_url: "https://proxy.example/v1?api_key=sk-private",
-  } } });
+  m.store.snapshots[m.profiles[0].path] = extract({
+    providers: {
+      mine: {
+        base_url: "https://proxy.example/v1?api_key=sk-private",
+      },
+    },
+  });
   const before = structuredClone(m.store);
   const persisted = structuredClone(b.store);
   await expect(m.propagate(m.profiles[0].path)).rejects.toThrow(
@@ -164,7 +202,9 @@ it("source propagation strips mixed secret strings but keeps pure env references
     m.profiles[0].path,
     extract({
       providers: {
-        mine: { options: ["Bearer ${PRIVATE}", { url: "${PRIVATE}", ok: true }] },
+        mine: {
+          options: ["Bearer ${PRIVATE}", { url: "${PRIVATE}", ok: true }],
+        },
       },
     }),
   );

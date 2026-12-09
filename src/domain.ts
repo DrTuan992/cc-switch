@@ -51,6 +51,44 @@ export function merge(live: Obj, desired: Desired): Obj {
   for (const key of managedKeys) delete out[key];
   return { ...out, ...structuredClone(desired) };
 }
+// Counts removed route identities, including duplicates; editing a route's
+// credentials does not count as deleting that route. Never expose values here.
+export function deletionCounts(live: Obj, desired: Desired) {
+  const identity = (p: Obj) =>
+    JSON.stringify([p.name, p.provider, p.model, p.api || p.base_url || p.url]);
+  const removed = (before: unknown, after: Obj[]) => {
+    const remaining = after.map(identity);
+    return (Array.isArray(before) ? before : []).filter((p) => {
+      const index = object(p) ? remaining.indexOf(identity(p)) : -1;
+      if (index < 0) return true;
+      remaining.splice(index, 1);
+      return false;
+    }).length;
+  };
+  const hasPrimary = (v: unknown) =>
+    typeof v === "string"
+      ? !!v.trim()
+      : object(v) && Object.values(v).some(Boolean);
+  return {
+    native: object(live.providers)
+      ? Object.keys(live.providers).filter(
+          (id) => !Object.hasOwn(desired.providers, id),
+        ).length
+      : 0,
+    custom: removed(live.custom_providers, desired.custom_providers),
+    fallbacks: removed(
+      extract(live).fallback_providers,
+      desired.fallback_providers,
+    ),
+    primary: Number(!!hasPrimary(live.model) && !hasPrimary(desired.model)),
+    legacy: Number(Object.hasOwn(live, "fallback_model")),
+    empty:
+      !Object.keys(desired.providers).length &&
+      !desired.custom_providers.length &&
+      !desired.fallback_providers.length &&
+      !hasPrimary(desired.model),
+  };
+}
 const hidden = "[CCSW: secret preserved]";
 export const sensitive = (key: string) =>
   /api.?key|key_env|key_cmd|token|secret|password|authorization|headers|credential/i.test(
@@ -62,9 +100,12 @@ function hasCredentialQuery(v: unknown): boolean {
   // endpoints must not expose credentials just because URL parsing would fail.
   const beforeFragment = v.split("#", 1)[0];
   const queryStart = beforeFragment.indexOf("?");
-  return queryStart >= 0 && Array.from(
-    new URLSearchParams(beforeFragment.slice(queryStart + 1)).keys(),
-  ).some(sensitive);
+  return (
+    queryStart >= 0 &&
+    Array.from(
+      new URLSearchParams(beforeFragment.slice(queryStart + 1)).keys(),
+    ).some(sensitive)
+  );
 }
 export function validate(d: Desired): void {
   const bad = () => {
@@ -166,7 +207,10 @@ export function editRoute(old: Obj, patch: Obj): Obj {
         if (!(k in patch)) delete next[k];
     }
   }
-  if(Object.hasOwn(patch,'key_env')&&patch.key_env!==old.key_env){for(const key of Object.keys(next))if(key!=='key_env'&&sensitive(key))delete next[key];}
+  if (Object.hasOwn(patch, "key_env") && patch.key_env !== old.key_env) {
+    for (const key of Object.keys(next))
+      if (key !== "key_env" && sensitive(key)) delete next[key];
+  }
   return next;
 }
 export function removeNative(d: Desired, id: string): Desired {
@@ -232,7 +276,9 @@ export function restoreSecrets(next: any, old: any, changed = false): any {
           old?.[k] !== undefined &&
           JSON.stringify(x) === JSON.stringify(old[k])
         )
-          throw new Error("Do not reuse old credentials when changing a route.");
+          throw new Error(
+            "Do not reuse old credentials when changing a route.",
+          );
         return [k, restoreSecrets(x, old?.[k], moved)];
       }),
     );

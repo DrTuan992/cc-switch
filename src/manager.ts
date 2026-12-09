@@ -6,6 +6,7 @@ import {
   validate,
   drift,
   sensitive,
+  deletionCounts,
   type Desired,
   object,
 } from "./domain";
@@ -18,7 +19,19 @@ export type Store = {
 };
 export type Edit = { path: string; before: string | null; after: string };
 export type Result = { path: string; status: string; backup?: string };
+export type SyncPreview = {
+  root: string;
+  scope: string;
+  targets: ({ path: string } & ReturnType<typeof deletionCounts>)[];
+  edits: Edit[];
+  unchanged: Result[];
+};
+export type Catalog = {
+  providers: { id: string; name: string }[];
+  source: string;
+};
 export interface Bridge {
+  catalog?(root: string): Promise<Catalog>;
   hints(): Promise<string[]>;
   loadStore(): Promise<Store>;
   saveStore(store: Store): Promise<void>;
@@ -34,7 +47,8 @@ export interface Bridge {
 const reference = (v: string) =>
   /^\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*\}$/.test(v);
 function withoutCredentials(v: any): any {
-  if (typeof v === "string") return reference(v) ? v : v.includes("${") ? "" : v;
+  if (typeof v === "string")
+    return reference(v) ? v : v.includes("${") ? "" : v;
   if (Array.isArray(v)) return v.map(withoutCredentials);
   if (object(v))
     return Object.fromEntries(
@@ -42,11 +56,7 @@ function withoutCredentials(v: any): any {
         .filter(
           ([k, x]) =>
             !sensitive(k) &&
-            !(
-              typeof x === "string" &&
-              x.includes("${") &&
-              !reference(x)
-            ),
+            !(typeof x === "string" && x.includes("${") && !reference(x)),
         )
         .map(([k, x]) => [k, withoutCredentials(x)]),
     );
@@ -127,7 +137,7 @@ export class Manager {
     await this.bridge.saveStore(next);
     this.store = next;
   }
-  async sync(scope: string): Promise<Result[]> {
+  async preview(scope: string): Promise<SyncPreview> {
     await this.refresh();
     if (scope !== "all") this.target(scope);
     const targets =
@@ -136,6 +146,7 @@ export class Manager {
         : this.profiles.filter((p) => p.path === scope);
     const edits: Edit[] = [];
     const unchanged: Result[] = [];
+    const summaries: SyncPreview["targets"] = [];
     // Finish every parse/validation before entering the native write transaction.
     for (const p of targets) {
       const d = this.store.snapshots[p.path];
@@ -145,6 +156,7 @@ export class Manager {
         );
       validate(d);
       const live = p.text === null ? {} : parseConfig(p.text);
+      summaries.push({ path: p.path, ...deletionCounts(live, d) });
       // Parse live YAML strictly, but allow valid saved settings to repair
       // malformed managed values. Unmanaged settings are preserved by merge.
       if (
@@ -160,10 +172,18 @@ export class Manager {
           after: stringify(merge(live, d)),
         });
     }
-    const result = edits.length
-      ? await this.bridge.commit(this.root, edits)
+    return { root: this.root, scope, targets: summaries, edits, unchanged };
+  }
+  async sync(scope: string, confirmed?: SyncPreview): Promise<Result[]> {
+    const current = await this.preview(scope);
+    if (confirmed && JSON.stringify(current) !== JSON.stringify(confirmed))
+      throw new Error(
+        "Sync targets or settings changed. Review a new preview before confirming.",
+      );
+    const result = current.edits.length
+      ? await this.bridge.commit(this.root, current.edits)
       : [];
     await this.refresh();
-    return [...result, ...unchanged];
+    return [...result, ...current.unchanged];
   }
 }
